@@ -1,0 +1,15 @@
+<?php
+
+use Illuminate\Foundation\Inspiring;
+use Illuminate\Support\Facades\Artisan;
+use Illuminate\Support\Facades\Schedule;
+
+Artisan::command('inspire', function () {
+    $this->comment(Inspiring::quote());
+})->purpose('Display an inspiring quote');
+
+// Subscription engine (Phase 6). Production needs the scheduler: * * * * * php artisan schedule:run
+Schedule::command('subscriptions:process')->hourly()->withoutOverlapping(60)->onOneServer();
+Schedule::command('subscriptions:allocate-sms')->dailyAt('01:30')->withoutOverlapping(60)->onOneServer();
+Schedule::command('payments:process')->everyFifteenMinutes()->withoutOverlapping(30)->onOneServer();
+Schedule::command('onboarding:process')->dailyAt('08:00')->withoutOverlapping(60)->onOneServer();

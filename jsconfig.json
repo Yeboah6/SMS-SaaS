@@ -1,0 +1,11 @@
+{
+    "compilerOptions": {
+        "jsx": "react-jsx",
+        "module": "ESNext",
+        "moduleResolution": "Bundler",
+        "target": "ES2022",
+        "baseUrl": ".",
+        "paths": { "@/*": ["resources/js/*"] }
+    },
+    "include": ["resources/js", "tests/js"]
+}

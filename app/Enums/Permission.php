@@ -1,0 +1,136 @@
+<?php
+
+namespace App\Enums;
+
+/**
+ * The permission catalogue. Add a case only when a module needs it. Platform permissions are evaluated in the
+ * platform context and can never be put on a school role.
+ */
+enum Permission: string
+{
+    // School: access
+    case SchoolDashboardView = 'school.dashboard.view';
+    case PortalAccess = 'portal.access';
+    // School: students (Phase 9)
+    case StudentsView = 'students.view';
+    case StudentsCreate = 'students.create';
+    case StudentsUpdate = 'students.update';
+    case StudentsDelete = 'students.delete';
+    case StudentsExport = 'students.export';
+    case StudentsAdmit = 'students.admit';
+    case StudentsManageEnrolments = 'students.manage_enrolments';
+    case StudentsChangeStatus = 'students.change_status';
+    case StudentsImport = 'students.import';
+    case StudentsManageNotes = 'students.manage_notes';
+    case StudentsViewRestrictedNotes = 'students.view_restricted_notes';
+    case StudentsManageDocuments = 'students.manage_documents';
+    /** Medical and special-support information. */
+    case StudentsViewSensitive = 'students.view_sensitive';
+    // School: parents and guardians (Phase 9)
+    case ParentsView = 'parents.view';
+    case ParentsCreate = 'parents.create';
+    case ParentsUpdate = 'parents.update';
+    case ParentsDelete = 'parents.delete';
+    case ParentsManageRelationships = 'parents.manage_relationships';
+    // School: teachers and other staff (Phase 9)
+    case TeachersView = 'teachers.view';
+    case TeachersCreate = 'teachers.create';
+    case TeachersUpdate = 'teachers.update';
+    case TeachersDelete = 'teachers.delete';
+    case TeachersManageIdentity = 'teachers.manage_identity';
+    case StaffView = 'staff.view';
+    case StaffCreate = 'staff.create';
+    case StaffUpdate = 'staff.update';
+    case StaffDelete = 'staff.delete';
+    case StaffManageDocuments = 'staff.manage_documents';
+    // School: classes and subjects (Phase 9)
+    case ClassesView = 'classes.view';
+    case ClassesCreate = 'classes.create';
+    case ClassesUpdate = 'classes.update';
+    case ClassesDelete = 'classes.delete';
+    case SubjectsView = 'subjects.view';
+    case SubjectsCreate = 'subjects.create';
+    case SubjectsUpdate = 'subjects.update';
+    case SubjectsDelete = 'subjects.delete';
+    // School: attendance, finance, examinations, reports
+    case AttendanceView = 'attendance.view';
+    case AttendanceRecord = 'attendance.record';
+    case AttendanceCorrect = 'attendance.correct';
+    case FinanceView = 'finance.view';
+    case FinanceManage = 'finance.manage';
+    case ExaminationsManage = 'examinations.manage';
+    case ResultsPublish = 'results.publish';
+    case ReportsView = 'reports.view';
+    // School: administration
+    case SchoolSettingsManage = 'school.settings.manage';
+    case UsersManage = 'users.manage';
+    case RolesManage = 'roles.manage';
+    // School: own subscription (Phase 6)
+    case SubscriptionView = 'subscription.view';
+    case SubscriptionManage = 'subscription.manage';
+    // Paying the school's own invoices through provider-hosted checkout (Phase 7).
+    case SubscriptionPay = 'subscription.pay';
+
+    // Platform
+    case PlatformDashboardView = 'platform.dashboard.view';
+    case PlatformSchoolsView = 'platform.schools.view';
+    case PlatformSchoolsManage = 'platform.schools.manage';
+    case PlatformSubscriptionsView = 'platform.subscriptions.view';
+    case PlatformBillingManage = 'platform.billing.manage';
+    case PlatformSupportManage = 'platform.support.manage';
+    case PlatformSettingsManage = 'platform.settings.manage';
+    case PlatformAdminsManage = 'platform.admins.manage';
+    case PlatformSchoolsViewDetails = 'platform.schools.view_details';
+    case PlatformSchoolsUpdate = 'platform.schools.update';
+    case PlatformSchoolsSuspend = 'platform.schools.suspend';
+    case PlatformSchoolsReactivate = 'platform.schools.reactivate';
+    case PlatformUsersView = 'platform.users.view';
+    case PlatformUsersManage = 'platform.users.manage';
+    case PlatformRolesView = 'platform.roles.view';
+    case PlatformActivityView = 'platform.activity.view';
+    case PlatformNotificationsView = 'platform.notifications.view';
+    case PlatformSupportView = 'platform.support.view';
+    // Platform: subscription engine (Phase 6)
+    case PlatformSubscriptionsManage = 'platform.subscriptions.manage';
+    case PlatformPlansManage = 'platform.plans.manage';
+    // Platform: payments and billing (Phase 7). platform.billing.manage (Phase 5) covers reconciliation and provider settings.
+    case PlatformBillingView = 'platform.billing.view';
+    case PlatformBillingRefund = 'platform.billing.refund';
+
+    /**
+     * Baseline permissions every member may hold and hand out (they do not make a role "higher" than another).
+     */
+    public static function isBaseline(string $name): bool
+    {
+        return $name === self::PortalAccess->value;
+    }
+
+    public function isPlatform(): bool
+    {
+        return str_starts_with($this->value, 'platform.');
+    }
+
+    /**
+     * @return array<int, self>
+     */
+    public static function school(): array
+    {
+        return array_values(array_filter(self::cases(), fn (self $p): bool => ! $p->isPlatform()));
+    }
+
+    /**
+     * @return array<int, self>
+     */
+    public static function platform(): array
+    {
+        return array_values(array_filter(self::cases(), fn (self $p): bool => $p->isPlatform()));
+    }
+
+    /**
+     * @return array<int, string>
+     */
+    public static function schoolValues(): array
+    {
+        return array_map(fn (self $p): string => $p->value, self::school());
+    }
+}
