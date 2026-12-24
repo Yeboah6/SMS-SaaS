@@ -3,7 +3,6 @@
 namespace App\Services\Authorization;
 
 use App\Enums\MembershipStatus;
-use App\Enums\Permission;
 use App\Exceptions\Access\InvalidMembershipTransitionException;
 use App\Models\Access\SchoolMembership;
 use App\Models\Platform\School;
@@ -25,6 +24,7 @@ class SchoolMembershipService
     public function __construct(
         private readonly SchoolContext $context,
         private readonly AuditLogger $audit,
+        private readonly RoleAssignmentPolicy $policy,
     ) {}
 
     /** The user's membership in the school of the current context (any status), or null. */
@@ -104,6 +104,8 @@ class SchoolMembershipService
 
     public function reinstate(SchoolMembership $membership, User $actor): SchoolMembership
     {
+        $this->assertOutranks($actor, $membership);
+
         return $this->transition($membership, MembershipStatus::Active, 'membership.reinstated', $actor);
     }
 
@@ -119,17 +121,19 @@ class SchoolMembershipService
         return $revoked;
     }
 
-    /** In a school, an actor cannot suspend or revoke someone who holds more permissions than the actor. */
+    /**
+     * In a school, an actor cannot suspend, reinstate or revoke someone whose access they could not have given
+     * (RoleAssignmentPolicy::canManage): nobody acts on a member with more permissions than they have, apart from the
+     * teaching roles that holders of roles.assign_teaching give out.
+     */
     private function assertOutranks(User $actor, SchoolMembership $membership): void
     {
         if (! $this->context->hasSchool()) {
             return;
         }
 
-        foreach ($membership->user->getAllPermissions()->pluck('name') as $name) {
-            if (! Permission::isBaseline($name) && ! $actor->hasPermissionTo($name)) {
-                throw new AuthorizationException('You cannot change the access of someone with more permissions than you.');
-            }
+        if (! $this->policy->canManage($actor, $membership->user)) {
+            throw new AuthorizationException('You cannot change the access of someone with more permissions than you.');
         }
     }
 

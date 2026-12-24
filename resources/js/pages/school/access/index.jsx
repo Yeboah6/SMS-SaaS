@@ -10,7 +10,9 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@
 const statusVariant = { active: 'success', invited: 'warning', suspended: 'muted', revoked: 'danger' };
 
 export default function AccessIndex({ roles, members, invitations }) {
-    const form = useForm({ email: '', role_id: roles[0]?.id ?? '' });
+    // Only the roles this user may give out; the server checks again.
+    const assignable = roles.filter((role) => role.assignable);
+    const form = useForm({ email: '', role_id: assignable[0]?.id ?? '' });
 
     return (
         <>
@@ -49,7 +51,7 @@ export default function AccessIndex({ roles, members, invitations }) {
                             value={form.data.role_id}
                             onChange={(e) => form.setData('role_id', Number(e.target.value))}
                         >
-                            {roles.map((role) => (
+                            {assignable.map((role) => (
                                 <option key={role.id} value={role.id}>
                                     {role.name}
                                 </option>

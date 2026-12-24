@@ -45,7 +45,7 @@ Sign-in is rate limited (5 attempts per minute per email and IP).
 | `revoked` | ended; kept as history | no |
 
 Transitions: `invited → active | revoked`, `active → suspended | revoked`, `suspended → active | revoked`, `revoked → invited` (a new invitation). Anything else throws.
-Rows are never deleted. Revoking also removes the person's roles in that school. People cannot change their own membership, and cannot suspend or revoke someone who holds more permissions than they do.
+Rows are never deleted. Revoking also removes the person's roles in that school. People cannot change their own membership, and cannot suspend, reinstate or revoke someone whose roles they could not have given out themselves (§6). Reinstating has had this check since Phase 10.1.
 `SchoolMembershipService` is the only code that changes a status.
 
 ## 3. Platform-level roles
@@ -60,18 +60,64 @@ Schools can add custom roles. System roles cannot be renamed, edited or deleted 
 
 ## 5. Permissions
 
-The catalogue is the `Permission` enum (platform permissions added in Phase 5 are listed in [platform administration](../08-platform-administration/security.md)): 21 school permissions (`students.view`, `finance.manage`, `users.manage`, `roles.manage`, `portal.access`, …) and 18 `platform.*` permissions. A permission is added only when a module needs it. School roles can only contain school permissions.
+The catalogue is the `Permission` enum (platform permissions added in Phase 5 are listed in [platform administration](../08-platform-administration/security.md)): 68 school permissions (`students.view`, `finance.manage`, `users.manage`, `roles.manage`, `marks.enter`, `portal.access`, …) and 22 `platform.*` permissions as of Phase 10.1. A permission is added only when a module needs it. School roles can only contain school permissions.
 `portal.access` is a *baseline* permission: it does not count when comparing how privileged two roles are.
+`roles.assign_teaching` (Phase 10.1) lets its holder give out the system teaching roles without holding their academic permissions (§6).
 The default role-to-permission mapping is in `SchoolRole::permissions()` and `PlatformRole::permissions()`; it is not "every role gets everything". Direct (per-user) permissions are not used and there is no code path to grant them.
 
 ## 6. Role assignment architecture
 
-Assignments live in Spatie's `model_has_roles` with the team column `school_id`. `RoleManagementService` (school) and `PlatformRoleService` (platform) are the only places that assign roles. Every method re-checks on the server that the actor:
+Assignments live in Spatie's `model_has_roles` with the team column `school_id`. `RoleManagementService` (school) and `PlatformRoleService` (platform) are the only places that assign roles. Invitation acceptance assigns the role the invitation was created for. Every method re-checks on the server that the actor:
 
 - holds `roles.manage` (or `users.manage` for invitations) in this school;
 - is not changing their own roles;
-- already holds every permission of the role being granted, removed or invited to;
+- may give out the role being granted, removed or invited to (`RoleAssignmentPolicy`, below);
+- may manage the member whose roles change: they could have given out every role the member holds;
 - targets an *active* member, and a role that belongs to *this* school.
+
+Every assignment, removal, invitation and membership change is written to the school audit log with the actor.
+
+### Role-assignment policy (Phase 10.1)
+
+`App\Services\Authorization\RoleAssignmentPolicy` decides which school roles a member may give out and whose access
+they may change. Invitations, role assignment and removal, suspension, reinstatement and revocation all ask it.
+
+**The default rule (since Phase 4).** An actor may give out a role only when they hold every permission in it,
+`portal.access` aside. Nobody can create a member more powerful than themselves.
+
+**The one exception.** The default rule tied staff administration to academic work: to invite or manage a teacher,
+an administrator had to hold the teacher's `marks.enter` and `report_cards.remark`. Holders of `roles.assign_teaching`
+may give out a role without holding those two permissions, under three conditions:
+
+- the role is one of this school's system teaching roles: Teacher, Class Teacher or Subject Teacher. Custom roles never
+  qualify, and their names cannot copy a system role's;
+- only `marks.enter` and `report_cards.remark` may be missing from the actor. Every other permission in the role must
+  be held, so a teaching role that carried more (for example `results.publish`) could not be given out this way;
+- the actor's permissions are read for the current school only. A permission held in another school never counts.
+
+The actor never receives the delegated permissions. The person given the role works within the teacher's scope:
+marks and remarks only for the classes, streams and subjects they are assigned to (`TeacherScope`).
+
+**Managing a member.** Suspending, reinstating or revoking a member, or changing their roles, is allowed only when
+the actor could have given out every role the member holds in this school. An administrator therefore manages teachers
+but not a Proprietor, Headteacher, Assistant Headteacher, Examination Officer, Accountant or Bursar.
+
+**What it does not allow.** It does not let anyone:
+
+- assign roles to themselves;
+- change system roles;
+- put a permission they lack on a custom role (`roles.manage` still needs every permission it grants);
+- give out a custom role carrying `marks.enter`;
+- give out another school's role or a platform role, which are not found in the school and are refused by the
+  services.
+
+`School Administrator` holds `roles.assign_teaching`; Proprietor and Headteacher hold every school permission. The Access
+page and the staff page offer only the roles the signed-in user may give out, and the services check again.
+
+**Known limit.** Someone who may invite teachers can invite a second address they control and assign that account to
+classes. That account still has only a teacher's scoped permissions, and the invitation, the role and the teaching
+assignment are all audited with the actor. This was equally true before Phase 10.1 for every role an administrator
+could invite.
 
 ## 7. Spatie configuration
 

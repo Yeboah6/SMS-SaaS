@@ -7,6 +7,7 @@ use App\Enums\Permission;
 use App\Http\Controllers\Controller;
 use App\Models\Access\SchoolInvitation;
 use App\Models\Access\SchoolMembership;
+use App\Services\Authorization\RoleAssignmentPolicy;
 use App\Services\Authorization\RoleManagementService;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
@@ -15,7 +16,7 @@ use Spatie\Permission\Models\Role;
 
 class AccessController extends Controller
 {
-    public function __invoke(Request $request, RoleManagementService $roles): Response
+    public function __invoke(Request $request, RoleManagementService $roles, RoleAssignmentPolicy $policy): Response
     {
         $user = $request->user();
 
@@ -24,6 +25,8 @@ class AccessController extends Controller
                 'id' => $role->getKey(),
                 'name' => $role->name,
                 'system' => $roles->isSystem($role),
+                // Whether this user may give the role out (invite to it, assign it). The services check again.
+                'assignable' => $policy->canAssign($user, $role),
                 'permissions' => $role->permissions->pluck('name')->sort()->values()->all(),
                 'members' => $role->users()->count(),
             ])->all(),

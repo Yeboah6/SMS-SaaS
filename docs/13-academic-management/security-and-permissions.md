@@ -19,15 +19,17 @@ phase: `attendance.view`, `attendance.record`, `attendance.correct`, `examinatio
 | `report_cards.remark` | Write remarks on draft report cards (class teacher, subject, head as allowed below) |
 | `timetable.view` / `.manage` | See the timetable; set up periods and rooms and edit lessons |
 | `calendar.view` / `.manage` | See the school calendar; add, change and remove events |
+| `roles.assign_teaching` (Phase 10.1) | Invite people to, and assign, the system teaching roles without holding their `marks.enter` and `report_cards.remark` (see below) |
 
 ## Default roles
 
 Only the academic permissions are shown. Changes from Phase 9 are additions; nothing was removed from any role.
+`roles.assign_teaching` is shown with them because it exists for the teaching roles.
 
 | Role | Academic permissions |
 |---|---|
 | Proprietor, Headteacher | all of the above |
-| School Administrator | all classes, promote, teaching assignments, staff attendance (all three), examinations view, marks enter, results view, report card remarks, timetable view and manage, calendar view and manage, attendance (all three), reports |
+| School Administrator | all classes, promote, teaching assignments, staff attendance (all three), examinations view, results view, timetable view and manage, calendar view and manage, attendance (all three), reports, assign teaching roles. **Not** marks enter or correct, report card remarks, examinations manage or results publish |
 | Assistant Headteacher | all classes, staff attendance view, examinations view and manage, marks correct, results view, report card remarks, timetable view, calendar view, attendance view and correct, reports |
 | Examination Officer | all classes, examinations view and manage, marks enter and correct, results view and publish, timetable view, calendar view, reports |
 | Teacher, Class Teacher | examinations view, marks enter, results view, report card remarks, timetable view, calendar view, attendance view and record |
@@ -36,13 +38,38 @@ Only the academic permissions are shown. Changes from Phase 9 are additions; not
 | Admissions Officer, Inventory Officer | calendar view |
 | Non-teaching Staff, Parent, Student | none |
 
-The School Administrator holds every teaching permission because invitations and membership changes refuse a role
-that has permissions the actor lacks. Without `marks.enter` and `report_cards.remark` an administrator could not
-invite a teacher or suspend, revoke or change a teacher's employment status. With `academics.all_classes` this lets
-the administrator enter marks on any paper that is still pending and write remarks on any draft report card. Creating
-and opening examinations, correcting submitted marks and publishing results stay with the examination roles. A school
-that does not want this can remove the two permissions from its School Administrator role, but that administrator
-then cannot invite or manage teachers.
+## Staff administration and academic work (Phase 10.1)
+
+The School Administrator runs the school's staff and records but does not do a teacher's academic work. It invites
+teachers, assigns them to classes and subjects, suspends, reinstates and revokes them, and changes their employment
+status. It does not enter marks or write report card remarks.
+
+Before Phase 10.1, invitations and membership changes accepted only roles whose permissions the actor held in full.
+Phase 10 gave the teacher roles `marks.enter` and `report_cards.remark`, which the administrator does not hold, so
+administrators could no longer invite or manage teachers. A temporary fix gave the administrator both permissions. Phase
+10.1 removed them again and added `roles.assign_teaching` and `RoleAssignmentPolicy` instead:
+
+- Holders of `roles.assign_teaching` may give out the system Teacher, Class Teacher and Subject Teacher roles without
+  holding `marks.enter` and `report_cards.remark`. Every other permission in those roles must still be held.
+- The actor never receives those permissions. Custom roles, leadership roles, the Examination Officer, finance roles,
+  other schools' roles and platform roles get no exception.
+- Managing a member (suspend, reinstate, revoke, add or remove a role) needs the right to give out every role the
+  member holds.
+
+The full rules are in [authentication and authorization §6](../07-development/authentication-and-authorization.md#role-assignment-policy-phase-101).
+
+| | School Administrator | Teacher, Class Teacher | Subject Teacher |
+|---|---|---|---|
+| Invite and manage members (`users.manage`) | yes | no | no |
+| Assign roles, custom roles (`roles.manage`) | yes, only roles whose permissions it holds | no | no |
+| Give out the teaching roles (`roles.assign_teaching`) | yes | no | no |
+| Teaching assignments (`teaching_assignments.manage`) | yes | no | no |
+| Staff records and employment status (`teachers.*`, `staff.*`) | yes | no | no |
+| `examinations.view`, `results.view` | yes | yes | yes |
+| `marks.enter` | **no** | yes, own classes and subjects | yes, own classes and subjects |
+| `report_cards.remark` | **no** | yes: class teacher remark as class teacher, subject remarks for own subjects | yes: subject remarks for own subjects |
+| `marks.correct`, `examinations.manage`, `results.publish` | no | no | no |
+| `attendance.record` | yes | yes, own classes | no |
 
 The head's remark on a report card needs `results.publish` as well as `report_cards.remark`, so only the Proprietor
 and Headteacher write it by default. Teacher roles have no `reports.view`, `teachers.view` or dashboard permission,

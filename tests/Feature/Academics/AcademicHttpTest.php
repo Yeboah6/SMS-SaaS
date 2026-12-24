@@ -1,5 +1,6 @@
 <?php
 
+use App\Enums\Academic\ReportCardStatus;
 use App\Enums\Permission;
 use App\Enums\SchoolRole;
 use App\Models\Academic\AcademicYear;
@@ -8,22 +9,26 @@ use App\Models\Academic\PromotionBatch;
 use App\Models\Academic\TeachingAssignment;
 use App\Models\Academic\TimetableEntry;
 use App\Models\Academic\TimetablePeriod;
-use App\Models\Access\SchoolInvitation;
 use App\Models\Attendance\AttendanceSession;
 use App\Models\Attendance\StaffAttendance;
 use App\Models\Examinations\AssessmentComponent;
+use App\Models\Examinations\AssessmentMark;
 use App\Models\Examinations\ExaminationPaper;
 use App\Models\Examinations\ReportCard;
 use App\Models\People\StudentEnrolment;
+use App\Notifications\SchoolInvitationNotification;
 use App\Services\Academic\CalendarEventService;
 use App\Services\Academic\TeachingAssignmentService;
 use App\Services\Academic\TimetableService;
 use App\Services\Attendance\StaffAttendanceService;
 use App\Services\Attendance\StudentAttendanceService;
+use App\Services\Authorization\InvitationService;
 use App\Services\Examinations\ExaminationScheduleService;
 use App\Services\Examinations\ExaminationService;
 use App\Services\Examinations\MarksService;
+use App\Services\Examinations\ReportCardService;
 use App\Services\Examinations\ResultPublicationService;
+use Illuminate\Support\Str;
 use Inertia\Testing\AssertableInertia as Assert;
 
 /*
@@ -362,21 +367,145 @@ it('lists only the registers of the streams a teacher teaches', function () {
     $this->get(BRIGHT_SCHOOL."/attendance/{$sessionB->public_id}")->assertForbidden();
 });
 
-it('lets a school administrator invite teachers, so their defaults cover every teaching permission', function () {
-    // Invitations and membership changes refuse a role holding permissions the actor lacks.
-    $administrator = collect(SchoolRole::SchoolAdministrator->permissions())->map(fn (Permission $p) => $p->value);
-
-    foreach ([SchoolRole::Teacher, SchoolRole::ClassTeacher, SchoolRole::SubjectTeacher] as $role) {
-        $missing = collect($role->permissions())->map(fn (Permission $p) => $p->value)
-            ->reject(fn (string $name) => Permission::isBaseline($name))->diff($administrator)->values()->all();
-
-        expect($missing)->toBe([], "{$role->value} holds permissions the School Administrator lacks");
-    }
-
+it('lets an administrator invite a teacher who then enters marks only within their teaching scope', function () {
     Notification::fake();
-    $this->actingAs(schoolManager($this->bright, SchoolRole::SchoolAdministrator))
-        ->post(BRIGHT_SCHOOL.'/invitations', ['email' => 'new.teacher@example.test', 'role_id' => schoolRoleModel($this->bright, SchoolRole::Teacher)->id])
+    $admin = schoolManager($this->bright, SchoolRole::SchoolAdministrator);
+    $this->actingAs($admin)->post(BRIGHT_SCHOOL.'/invitations', ['email' => 'yaw.ofori@example.test', 'role_id' => schoolRoleModel($this->bright, SchoolRole::Teacher)->id])
         ->assertRedirect()->assertSessionHasNoErrors();
 
-    expect(inSchool($this->bright, fn () => SchoolInvitation::count()))->toBe(1);
+    $url = null;
+    Notification::assertSentOnDemand(SchoolInvitationNotification::class, function (SchoolInvitationNotification $n) use (&$url) {
+        $url = $n->url;
+
+        return true;
+    });
+    $teacher = inSchool($this->bright, fn () => app(InvitationService::class)->accept(Str::afterLast($url, '/'), null, ['name' => 'Yaw Ofori', 'password' => 'a-long-test-password']));
+    inSchool($this->bright, fn () => $this->yaw->forceFill(['user_id' => $teacher->id])->save());
+
+    // The administrator assigns the teaching but holds neither academic permission the new teacher received.
+    $this->post(BRIGHT_SCHOOL.'/teaching-assignments', ['staff_member_id' => $this->yaw->id, 'school_class_id' => $this->class->id, 'subject_id' => $this->math->id])
+        ->assertRedirect()->assertSessionHasNoErrors();
+    inSchool($this->bright, function () use ($admin, $teacher) {
+        expect($admin->hasPermissionTo(Permission::MarksEnter->value))->toBeFalse()
+            ->and($admin->hasPermissionTo(Permission::ReportCardsRemark->value))->toBeFalse()
+            ->and($teacher->getRoleNames()->all())->toBe([SchoolRole::Teacher->value])
+            ->and($teacher->hasPermissionTo(Permission::MarksEnter->value))->toBeTrue()
+            ->and($teacher->hasPermissionTo(Permission::ReportCardsRemark->value))->toBeTrue();
+    });
+
+    // The teacher enters marks for the subject they teach, and nowhere else.
+    $component = inSchool($this->bright, fn () => AssessmentComponent::query()->where('examination_id', $this->exam->id)->orderBy('id')->value('id'));
+    $marks = ['marks' => [$this->ama->id => [$component => ['status' => 'scored', 'score' => 30]]]];
+    $exam = $this->exam->public_id;
+    $this->actingAs($teacher)->put(BRIGHT_SCHOOL."/examinations/{$exam}/papers/{$this->papers['MATH']->public_id}/marks", $marks)
+        ->assertRedirect()->assertSessionHasNoErrors();
+    $this->put(BRIGHT_SCHOOL."/examinations/{$exam}/papers/{$this->papers['ENG']->public_id}/marks", $marks)->assertForbidden();
+    $this->post(BRIGHT_SCHOOL."/examinations/{$exam}/papers/{$this->papers['ENG']->public_id}/submit")->assertForbidden();
+
+    expect(inSchool($this->bright, fn () => AssessmentMark::query()->pluck('examination_paper_id')->all()))->toBe([$this->papers['MATH']->id]);
+});
+
+it('keeps examinations, marks, remarks and publication closed to a school administrator', function () {
+    $admin = schoolManager($this->bright, SchoolRole::SchoolAdministrator);
+    $exam = $this->exam->public_id;
+    $math = $this->papers['MATH']->public_id;
+    $this->actingAs($admin);
+
+    // Staff administration is theirs; running examinations and entering or correcting marks are not.
+    $this->get(BRIGHT_SCHOOL.'/teaching-assignments')->assertOk();
+    $this->get(BRIGHT_SCHOOL."/examinations/{$exam}")->assertOk();
+    $this->get(BRIGHT_SCHOOL.'/examinations/create')->assertForbidden();
+    $this->get(BRIGHT_SCHOOL."/examinations/{$exam}/papers/{$math}/marks")->assertForbidden();
+    $this->put(BRIGHT_SCHOOL."/examinations/{$exam}/papers/{$math}/marks", ['marks' => [$this->ama->id => []]])->assertForbidden();
+    $this->post(BRIGHT_SCHOOL."/examinations/{$exam}/papers/{$math}/submit")->assertForbidden();
+    $this->post(BRIGHT_SCHOOL."/examinations/{$exam}/papers/{$math}/reopen", ['reason' => 'A correction is needed'])->assertForbidden();
+    $this->post(BRIGHT_SCHOOL."/examinations/{$exam}/publish")->assertForbidden();
+
+    // Once results are published they may read them, but draft report cards, remarks and publication stay closed.
+    publishAll($this);
+    $card = inSchool($this->bright, fn () => ReportCard::query()->where('student_id', $this->ama->id)->sole());
+    $this->get(BRIGHT_SCHOOL."/examinations/{$exam}/results")->assertOk()->assertInertia(fn (Assert $page) => $page->where('published', true));
+    // A card the user may not see is reported as not found, so its existence is not confirmed. The remark route itself
+    // needs report_cards.remark, which the administrator lacks (403).
+    $this->get(BRIGHT_SCHOOL."/report-cards/{$card->public_id}")->assertNotFound();
+    $this->get(BRIGHT_SCHOOL."/report-cards/{$card->public_id}/pdf")->assertNotFound();
+    $this->put(BRIGHT_SCHOOL."/report-cards/{$card->public_id}/remarks", ['class_teacher_remark' => 'A good term'])->assertForbidden();
+    $this->post(BRIGHT_SCHOOL."/examinations/{$exam}/report-cards/publish")->assertForbidden();
+    $this->post(BRIGHT_SCHOOL."/examinations/{$exam}/withdraw", ['reason' => 'Withdrawing without permission'])->assertForbidden();
+
+    expect(inSchool($this->bright, fn () => [AssessmentMark::query()->where(fn ($q) => $q->where('entered_by', $admin->id)->orWhere('updated_by', $admin->id))->count(), $card->fresh()->status]))
+        ->toBe([0, ReportCardStatus::Draft]);
+});
+
+it('keeps a stream teacher to their own stream\'s report cards, registers and dashboard figures', function () {
+    $streamed = classAt($this->bright, 'Basic 9', 9, ['A', 'B']);
+    [$a, $b] = inSchool($this->bright, fn () => [$streamed->streams()->where('name', 'A')->sole(), $streamed->streams()->where('name', 'B')->sole()]);
+    subjectFor($this->bright, $this->manager, [$streamed], 'Science', 'SCI');
+    $esi = enrolStudent($this->bright, $this->manager, $streamed, $this->year, 'Esi', 'Mensah', $a);
+    $kwesi = enrolStudent($this->bright, $this->manager, $streamed, $this->year, 'Kwesi', 'Owusu', $b);
+
+    // Yaw teaches stream A and is its class teacher. Both streams sit the examination and are registered today.
+    $sessionB = inSchool($this->bright, function () use ($streamed, $a, $b, $esi, $kwesi) {
+        app(TeachingAssignmentService::class)->assign($this->manager, $this->yaw, $streamed, $a);
+        $a->forceFill(['class_teacher_id' => $this->yaw->id])->save();
+        app(ExaminationScheduleService::class)->generate($this->manager, $this->exam, $streamed);
+
+        $marks = app(MarksService::class);
+        $components = AssessmentComponent::query()->where('examination_id', $this->exam->id)->pluck('id');
+
+        foreach (ExaminationPaper::query()->where('examination_id', $this->exam->id)->where('school_class_id', $streamed->id)->get() as $paper) {
+            $entries = [];
+
+            foreach ([$esi, $kwesi] as $student) {
+                foreach ($components as $component) {
+                    $entries[$student->id][$component] = ['status' => 'scored', 'score' => 35];
+                }
+            }
+
+            $marks->save($this->manager, $paper, $entries);
+            $marks->submit($this->manager, $paper);
+        }
+
+        $attendance = app(StudentAttendanceService::class);
+        $attendance->record($this->manager, $streamed, $a, '2027-01-15', [$esi->id => ['status' => 'present']]);
+
+        return $attendance->record($this->manager, $streamed, $b, '2027-01-15', [$kwesi->id => ['status' => 'absent']]);
+    });
+    publishAll($this);
+    [$cardA, $cardB] = inSchool($this->bright, fn () => [ReportCard::query()->where('student_id', $esi->id)->sole(), ReportCard::query()->where('student_id', $kwesi->id)->sole()]);
+
+    // The Admissions Officer role only opens the dashboard: it adds no academic reach.
+    $teacher = teacherAccount($this->bright, $this->yaw);
+    inSchool($this->bright, fn () => $teacher->assignRole(schoolRoleModel($this->bright, SchoolRole::AdmissionsOfficer)));
+    $exam = $this->exam->public_id;
+    $this->actingAs($teacher);
+
+    // Draft cards: the list holds stream A's card only. Stream B's card cannot be opened, downloaded or remarked by its id:
+    // it is reported as not found, as another class's card is.
+    $this->get(BRIGHT_SCHOOL."/examinations/{$exam}/report-cards")->assertOk()
+        ->assertInertia(fn (Assert $page) => $page->has('cards.data', 1)->where('cards.data.0.id', $cardA->public_id)->where('cards.data.0.class', 'Basic 9 A'));
+    $this->get(BRIGHT_SCHOOL."/report-cards/{$cardA->public_id}")->assertOk();
+    $this->get(BRIGHT_SCHOOL."/report-cards/{$cardB->public_id}")->assertNotFound();
+    $this->get(BRIGHT_SCHOOL."/report-cards/{$cardB->public_id}/pdf")->assertNotFound();
+    $this->put(BRIGHT_SCHOOL."/report-cards/{$cardB->public_id}/remarks", ['class_teacher_remark' => 'Not my stream'])->assertNotFound();
+    $this->put(BRIGHT_SCHOOL."/report-cards/{$cardA->public_id}/remarks", ['class_teacher_remark' => 'A steady term'])->assertRedirect()->assertSessionHasNoErrors();
+
+    // Published cards: the same.
+    inSchool($this->bright, fn () => app(ReportCardService::class)->publish($this->manager, $this->exam->fresh()));
+    $this->get(BRIGHT_SCHOOL."/examinations/{$exam}/report-cards?status=published")->assertOk()
+        ->assertInertia(fn (Assert $page) => $page->has('cards.data', 1)->where('cards.data.0.id', $cardA->public_id));
+    $this->get(BRIGHT_SCHOOL."/report-cards/{$cardA->public_id}/pdf")->assertOk();
+    $this->get(BRIGHT_SCHOOL."/report-cards/{$cardB->public_id}")->assertNotFound();
+    $this->get(BRIGHT_SCHOOL."/report-cards/{$cardB->public_id}/pdf")->assertNotFound();
+    expect(inSchool($this->bright, fn () => [$cardA->fresh()->class_teacher_remark, $cardB->fresh()->class_teacher_remark]))->toBe(['A steady term', null]);
+
+    // Registers and today's dashboard figures: stream A's only.
+    $this->get(BRIGHT_SCHOOL.'/attendance')->assertOk()->assertInertia(fn (Assert $page) => $page->has('sessions.data', 1)->where('sessions.data.0.class', 'Basic 9 A'));
+    $this->get(BRIGHT_SCHOOL."/attendance/{$sessionB->public_id}")->assertForbidden();
+    $this->get(BRIGHT_SCHOOL)->assertOk()->assertInertia(fn (Assert $page) => $page->component('school/dashboard')
+        ->where('academic.attendance.marked', 1)->where('academic.attendance.present', 1)->where('academic.attendance.absent', 0));
+
+    // Someone who reaches every class sees both streams.
+    $this->actingAs(schoolManager($this->bright, SchoolRole::AssistantHeadteacher))->get(BRIGHT_SCHOOL)->assertOk()
+        ->assertInertia(fn (Assert $page) => $page->where('academic.attendance.marked', 2)->where('academic.attendance.absent', 1));
 });

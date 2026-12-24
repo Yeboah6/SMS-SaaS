@@ -82,6 +82,11 @@ enum Permission: string
     case SchoolSettingsManage = 'school.settings.manage';
     case UsersManage = 'users.manage';
     case RolesManage = 'roles.manage';
+    /**
+     * Give out the system teaching roles (Teacher, Class Teacher, Subject Teacher) without holding their marks-entry
+     * and report-card-remark permissions. See RoleAssignmentPolicy. (Phase 10.1)
+     */
+    case RolesAssignTeaching = 'roles.assign_teaching';
     // School: own subscription (Phase 6)
     case SubscriptionView = 'subscription.view';
     case SubscriptionManage = 'subscription.manage';

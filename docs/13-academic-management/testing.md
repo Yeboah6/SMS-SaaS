@@ -15,7 +15,7 @@ phase must be checked on the real engine.
 
 ## Test files
 
-`tests/Feature/Academics` holds 31 tests in five files, with helpers in `tests/Helpers/Academics.php`. The coverage
+`tests/Feature/Academics` holds 33 tests in five files, with helpers in `tests/Helpers/Academics.php`. The coverage
 of each file is listed in [the project testing guide](../08-testing/testing.md#phase-10-academic-management-tests-pest-testsfeatureacademics).
 
 The tests call the real services, controllers, middleware and database. Each area is checked for its permission, for
@@ -30,41 +30,72 @@ Earlier tests changed in Phase 10:
 
 No earlier test was changed to make it pass.
 
-## Full regression run
+Phase 10.1 added `tests/Feature/Access/RoleAssignmentPolicyTest.php` (11 tests) and three tests in
+`AcademicHttpTest`:
 
-The whole suite was run in parallel (`php artisan test --parallel --processes=4`, about 3 h 18 min).
+- an administrator invites a teacher who then enters marks only for their own subject;
+- examinations, marks, draft report cards, remarks and publication are closed to a School Administrator;
+- a stream teacher reaches only their own stream's report cards, registers and dashboard figures.
+
+It removed the Phase 10 test that required the administrator to hold every teaching permission, because the design
+it checked was withdrawn.
+
+A report card the user may not see is answered with 404, like another class's card, so its existence is not
+confirmed. The stream test therefore expects 404 for stream B's card page, PDF and remarks, both as a draft and once
+published, and checks that stream B's card was not changed. A user without `report_cards.remark` is stopped earlier by
+the route (403).
+
+## Full regression runs
+
+All runs are in parallel (`php artisan test --parallel --processes=4`) against `sms_saas_testing_test_1` to `_4`.
 
 | Run | Tests | Passed | Failed |
 |---|---|---|---|
-| Full suite | 630 | 610 | 20 (5 failures, 15 errors) |
-| Affected files after the fix | 199 | 199 | 0 |
+| Phase 10, full suite (3 h 18 min) | 630 | 610 | 20 (5 failures, 15 errors) |
+| Phase 10, affected files after the temporary fix | 199 | 199 | 0 |
+| Phase 10.1, focused: `tests/Feature/Access`, `tests/Feature/Academics`, `StaffAndIdentityTest`, `PlatformSecurityTest`, `SubscriptionSecurityTest` | 212 | 210, then 212 | 2, then 0 |
+| Phase 10.1, full suite (4 processes, 5,156 assertions) | 644 | 644 | 0 (no failures, no errors) |
 
-All 20 failures had one cause, in this phase's role defaults. Teacher roles gained `marks.enter` and
-`report_cards.remark`, but the School Administrator did not. The Phase 4 escalation checks refuse to let anyone invite
-to, or change the membership of, a role holding permissions they lack. So a School Administrator could no longer
-invite a teacher, suspend or revoke one, or change a teacher's employment status. The failures were in
-`InvitationTest`, `MembershipTest`, `AuditTest`, `TenantRoleIsolationTest` and `StaffAndIdentityTest`.
+**The Phase 10 failures.** All 20 had one cause. Teacher roles gained `marks.enter` and `report_cards.remark`, but the
+School Administrator did not. The Phase 4 checks refuse to let anyone invite to, or change the membership of, a role
+holding permissions they lack. So a School Administrator could no longer invite a teacher, suspend or revoke one, or
+change a teacher's employment status. The failures were in `InvitationTest`, `MembershipTest`, `AuditTest`,
+`TenantRoleIsolationTest` and `StaffAndIdentityTest`.
 
-The fix gave the School Administrator both permissions (see
-[security-and-permissions.md](security-and-permissions.md#default-roles)). The checks and the failing tests were left
-unchanged. A new test in `AcademicHttpTest` checks that the administrator's defaults include every teaching role's
-permissions and that an invitation to the Teacher role succeeds over HTTP.
+**The temporary fix** gave the School Administrator both permissions. It was not approved, because it let
+administrators enter marks and write remarks.
 
-The rerun covered every test file that uses the role defaults: `tests/Feature/Access`, `StaffAndIdentityTest`,
-`SubscriptionSecurityTest`, `PlatformSecurityTest` and `tests/Feature/Academics`. The whole suite was not run again
-after the fix.
+**Phase 10.1** removed both permissions and added `roles.assign_teaching` and `RoleAssignmentPolicy` instead (see
+[security-and-permissions.md](security-and-permissions.md#staff-administration-and-academic-work-phase-101)).
 
-The development database was checked before and after the full run: 88 tables and 604 rows each time, with no table
-changed.
+**The focused run** first had two failures, both in the new tests: they expected 403 where the report card
+controller answers 404 by design. The expectations were corrected, and both tests pass.
+
+**The Phase 10.1 full suite** ran with four parallel processes against `sms_saas_testing_test_1` to `_test_4`.
+It took 9 h 7 min of wall time, but the PC slept for about 4 h 28 min of that, so it ran for about 4 h 40 min.
+
+**Development database.** Row counts were taken before and after the full suite. All 88 tables are still there.
+Rows went from 945 to 947: one `platform.login` audit entry and one session. Both came from the developer
+signing in at 08:51, not from the tests. No fixture schools or users appeared. In schools 1 and 3, all 15
+system roles still match their default permissions.
 
 ## Migrations
 
 - Applied to the test database and the development database (`school_management_saas`). On the development
   database the 19 new tables were created and the row count of every existing table was unchanged.
 - `php artisan access:sync` added the 15 new permissions to the development database and gave them to the default
-  roles. `access:sync` only grants permissions it has just created. After the School Administrator fix, the two
-  permissions were given to the development school's School Administrator role through the same synchroniser method
-  (`PermissionSynchroniser::grantNewDefaults`). That added two rows to `role_has_permissions` and nothing else.
+  roles. `access:sync` only grants permissions it has just created.
+- The temporary Phase 10 fix was applied to the development database's School Administrator role (two rows). School 3
+  ("perfectschool"), created through the platform screens while that fix was in place, got the same two permissions
+  at creation.
+- Phase 10.1, development database:
+  - `php artisan access:sync` created `roles.assign_teaching` and gave it to the School Administrator, Proprietor and
+    Headteacher roles of both schools;
+  - a one-off script removed `marks.enter` and `report_cards.remark` from both schools' School Administrator roles;
+  - net change: one `permissions` row and two `role_has_permissions` rows;
+  - every system role of both schools was then compared with `SchoolRole::permissions()`, and all 15 match in each
+    school.
+- Phase 10.1 adds no migration.
 - Rollback of the four migrations (`migrate:rollback --step=4`) and re-migration were run on the test database
   (MariaDB 10.4). The first attempt failed in `000001` because `DROP CHECK` is MySQL syntax. `down()` was corrected
   to drop the checks first with `DROP CONSTRAINT`. The second rollback removed every Phase 10 table, column, check and

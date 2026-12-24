@@ -47,17 +47,17 @@ enum SchoolRole: string
 
         return match ($this) {
             self::Proprietor, self::Headteacher => Permission::school(),
-            // Everything for people and structure except restricted notes, which stay with the school's leadership. It also
-            // holds every teaching permission, because invitations and membership changes refuse a role with permissions
-            // the actor lacks: without them an administrator could not invite or manage teachers. Running examinations,
-            // correcting submitted marks and publishing results stay with the examination roles.
+            // Everything for people and structure except restricted notes, which stay with the school's leadership. Staff
+            // administration, not academic work: no marks entry, report card remarks or examination permissions. It
+            // can still invite and manage teachers through roles.assign_teaching (see RoleAssignmentPolicy).
             self::SchoolAdministrator => [
                 $p::SchoolDashboardView, ...$people,
                 $p::AttendanceView, $p::AttendanceRecord, $p::AttendanceCorrect,
-                $p::FinanceView, $p::ReportsView, $p::SchoolSettingsManage, $p::UsersManage, $p::RolesManage, $p::SubscriptionView,
+                $p::FinanceView, $p::ReportsView, $p::SchoolSettingsManage, $p::UsersManage, $p::RolesManage, $p::RolesAssignTeaching,
+                $p::SubscriptionView,
                 $p::AcademicsAllClasses, $p::StudentsPromote, $p::TeachingAssignmentsManage,
                 $p::StaffAttendanceView, $p::StaffAttendanceRecord, $p::StaffAttendanceCorrect,
-                $p::TimetableManage, $p::CalendarManage, ...$teaching,
+                $p::ExaminationsView, $p::ResultsView, $p::TimetableView, $p::TimetableManage, $p::CalendarView, $p::CalendarManage,
             ],
             self::AssistantHeadteacher => [
                 $p::SchoolDashboardView, $p::StudentsView, $p::StudentsUpdate, $p::StudentsChangeStatus, $p::StudentsManageNotes,

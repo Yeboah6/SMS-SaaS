@@ -49,6 +49,13 @@ Phase 2 database tests run in an explicit platform context (`tests/Pest.php`).
 - `TenantRoleIsolationTest` (Phase 9.2): the same `User` object keeps only the current school's roles: switching schools back and forth, no or suspended membership, platform and school roles kept apart, no team left after requests, queued jobs or a worker reset, and an administrator of one school accepting an invitation to another.
 - `ProvisioningAndSeedingTest`: Super Admin command, no web registration, idempotent seeding, default permission mapping.
 - `AuditTest`: events recorded with actor and school, no secrets stored.
+- `RoleAssignmentPolicyTest` (Phase 10.1), staff administration kept apart from academic work:
+  - the default roles: the School Administrator has `roles.assign_teaching` but not `marks.enter` or `report_cards.remark`; the teacher roles keep them;
+  - an administrator invites to every teaching role, and assigns and removes one, audited, without receiving either permission; the invited teacher has every teaching permission;
+  - no way for the administrator to take the permissions: not by self-assignment, a custom role, editing a system role, or giving out a custom role that carries them;
+  - leadership, examination, finance and platform roles are refused, and the Access page offers only the roles the user may give out;
+  - roles stay inside one school, and a user's permissions in one school, or their right to give out teaching roles, do not count in another (same `User` object, switching back and forth);
+  - teachers of every kind are suspended, reinstated and revoked, audited; nobody may reinstate, or change the roles of, someone with more permissions.
 
 JavaScript: `tests/js/authorization.test.js` checks the display helpers.
 
@@ -171,7 +178,7 @@ Helpers in `tests/Helpers/Academics.php`:
 | `ExaminationsTest` | Examinations inside a term with weights adding to 100 that change only in draft; papers without double-booking; marks within the maximum, revisions and corrections; weighted results with absence, exemption, missing marks and exact decimals; publication with the school's own grades; scores outside the scale refused; frozen report cards, withdrawal and versions; published results only, and only a teacher's classes |
 | `PromotionTest` | The preview by class level with graduation from the final class; promote, repeat and graduate in one batch with history and unchanged capacity; nothing saved when any student fails; only the school's own enrolments and classes |
 | `TimetableAndCalendarTest` | Periods in time order without overlaps; class, stream, teacher and room clashes refused with a reason; teaching assignments with history and reassignment; calendar events, closures and the dashboard feed; years and terms in use cannot be deleted |
-| `AcademicHttpTest` | Every Phase 10 page rendered for a school leader from real records, plus the report card PDF; another school's records give 404 for GET, PUT, POST and DELETE; a teacher limited to their classes and subjects with unpublished results hidden; promotion preview and confirmation over HTTP; the JSON clash check, deleting only unused planned years, and the academic policy settings; the dashboard's current year, term, registers and coming dates; a teacher of one stream listing only that stream's registers; a School Administrator's defaults covering every teaching permission, so they can still invite teachers |
+| `AcademicHttpTest` | Every Phase 10 page rendered for a school leader from real records, plus the report card PDF; another school's records give 404 for GET, PUT, POST and DELETE; a teacher limited to their classes and subjects with unpublished results hidden; promotion preview and confirmation over HTTP; the JSON clash check, deleting only unused planned years, and the academic policy settings; the dashboard's current year, term, registers and coming dates; a teacher of one stream listing only that stream's registers. Phase 10.1 adds:<br>- an administrator inviting a teacher who then enters marks only for their own subject;<br>- examinations, marks, draft report cards, remarks and publication refused to a School Administrator;<br>- a stream teacher limited to their stream's report cards (list, page, PDF and remarks by the other stream's card id, draft and published), registers and dashboard figures |
 
 Phase 10 also updated earlier tests. The schema test expects the Phase 10 tables and columns. `tests/Pest.php` loads
 the new helpers.

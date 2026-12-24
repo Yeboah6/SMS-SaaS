@@ -23,6 +23,7 @@ class RoleManagementService
         private readonly SchoolContext $context,
         private readonly SchoolMembershipService $memberships,
         private readonly AuditLogger $audit,
+        private readonly RoleAssignmentPolicy $policy,
     ) {}
 
     /** @return Collection<int, Role> */
@@ -113,7 +114,8 @@ class RoleManagementService
             throw ValidationException::withMessages(['user' => 'Roles can only be assigned to active members of this school.']);
         }
 
-        $this->assertActorHoldsRole($actor, $role);
+        $this->assertActorMayGiveOut($actor, $role);
+        $this->assertActorManages($actor, $target);
 
         $this->context->runAs($this->context->schoolOrFail(), fn () => $target->assignRole($role));
         $this->audit->record('role.assigned', $role, ['user_id' => $target->getKey(), 'role' => $role->name], null, $actor);
@@ -123,7 +125,8 @@ class RoleManagementService
     {
         $this->authorise($actor, Permission::RolesManage);
         $this->assertSchoolRole($role);
-        $this->assertActorHoldsRole($actor, $role);
+        $this->assertActorMayGiveOut($actor, $role);
+        $this->assertActorManages($actor, $target);
 
         $this->context->runAs($this->context->schoolOrFail(), fn () => $target->removeRole($role));
         $this->audit->record('role.removed', $role, ['user_id' => $target->getKey(), 'role' => $role->name], null, $actor);
@@ -155,13 +158,19 @@ class RoleManagementService
         }
     }
 
-    /** The actor must already hold every permission of a role before assigning or removing it. */
-    private function assertActorHoldsRole(User $actor, Role $role): void
+    /** The actor must be allowed to give out the role (RoleAssignmentPolicy) before assigning or removing it. */
+    private function assertActorMayGiveOut(User $actor, Role $role): void
     {
-        foreach ($role->permissions->pluck('name') as $name) {
-            if (! Permission::isBaseline($name) && ! $actor->hasPermissionTo($name)) {
-                throw new AuthorizationException('You cannot manage a role that has more permissions than you.');
-            }
+        if (! $this->policy->canAssign($actor, $role)) {
+            throw new AuthorizationException('You cannot manage a role that has more permissions than you.');
+        }
+    }
+
+    /** Nobody changes the roles of a member whose access they could not have given (a Proprietor, for example). */
+    private function assertActorManages(User $actor, User $target): void
+    {
+        if (! $this->policy->canManage($actor, $target)) {
+            throw new AuthorizationException('You cannot change the roles of someone with more permissions than you.');
         }
     }
 

@@ -27,6 +27,7 @@ class InvitationService
         private readonly SchoolMembershipService $memberships,
         private readonly RoleManagementService $roles,
         private readonly AuditLogger $audit,
+        private readonly RoleAssignmentPolicy $policy,
     ) {}
 
     /**
@@ -256,17 +257,15 @@ class InvitationService
         $this->audit->record('invitation.revoked', $invitation, ['email' => $invitation->email], null, $actor);
     }
 
+    /** The inviter must be allowed to give out the role (RoleAssignmentPolicy). */
     private function assertAssignable(User $inviter, Role $role): void
     {
-        if ((int) $role->getAttribute(config('permission.column_names.team_foreign_key')) !== $this->context->idOrFail()
-            || $role->guard_name !== config('access.guard')) {
+        if (! $this->policy->isSchoolRole($role)) {
             throw new AuthorizationException('That role does not belong to this school.');
         }
 
-        foreach ($role->permissions->pluck('name') as $name) {
-            if (! Permission::isBaseline($name) && ! $inviter->hasPermissionTo($name)) {
-                throw new AuthorizationException('You cannot invite someone to a role with more permissions than you have.');
-            }
+        if ($this->policy->missing($inviter, $role) !== []) {
+            throw new AuthorizationException('You cannot invite someone to a role with more permissions than you have.');
         }
     }
 }

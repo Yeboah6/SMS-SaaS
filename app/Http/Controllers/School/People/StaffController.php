@@ -17,6 +17,7 @@ use App\Models\Academic\TeachingAssignment;
 use App\Models\People\SchoolDocument;
 use App\Models\People\StaffIdentity;
 use App\Models\People\StaffMember;
+use App\Services\Authorization\RoleAssignmentPolicy;
 use App\Services\Authorization\RoleManagementService;
 use App\Services\People\NumberingService;
 use App\Services\People\ProfilePhotoService;
@@ -89,7 +90,7 @@ class StaffController extends Controller
         return redirect($this->base($category)."/{$member->public_id}")->with('success', "{$member->full_name} added".($member->internal_identity ? " with the internal identity {$member->internal_identity}." : '.'));
     }
 
-    public function show(Request $request, string $staff, StaffCategory $category, RoleManagementService $roles): Response
+    public function show(Request $request, string $staff, StaffCategory $category, RoleManagementService $roles, RoleAssignmentPolicy $policy): Response
     {
         $member = $this->find($category, $staff);
         $member->load(['user:id,name,email', 'teachingAssignments']);
@@ -128,7 +129,8 @@ class StaffController extends Controller
                 'classes' => SchoolClass::query()->where('status', RecordStatus::Active->value)->orderBy('level')->get(['id', 'name'])->map(fn ($c) => ['value' => (string) $c->id, 'label' => $c->name])->all(),
                 'subjects' => Subject::query()->where('status', RecordStatus::Active->value)->orderBy('name')->get(['id', 'name'])->map(fn ($s) => ['value' => (string) $s->id, 'label' => $s->name])->all(),
                 'roles' => $user->hasPermissionTo(Permission::UsersManage->value)
-                    ? $roles->roles()->map(fn (Role $r) => ['value' => (string) $r->getKey(), 'label' => $r->name])->values()->all()
+                    ? $roles->roles()->filter(fn (Role $r) => $policy->canAssign($user, $r))
+                        ->map(fn (Role $r) => ['value' => (string) $r->getKey(), 'label' => $r->name])->values()->all()
                     : [],
             ],
         ]);
