@@ -34,7 +34,7 @@ use InvalidArgumentException;
  */
 class SchoolConfigurationService
 {
-    public const CATEGORIES = ['attendance', 'finance', 'notifications'];
+    public const CATEGORIES = ['attendance', 'finance', 'notifications', 'academics'];
 
     public const WEEKDAYS = ['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun'];
 
@@ -404,6 +404,18 @@ class SchoolConfigurationService
                 'announcement_channels' => ['type' => 'json', 'default' => ['in_app', 'email'], 'rules' => ['present', 'array']],
                 'contact_email' => ['type' => 'string', 'default' => null, 'rules' => ['nullable', 'email:rfc', 'max:255']],
                 'contact_phone' => ['type' => 'string', 'default' => null, 'rules' => ['nullable', 'string', 'max:32', 'regex:/^\+?[0-9 ()-]{7,20}$/']],
+            ],
+            // Academic policies (Phase 10). Every default is the strict choice; nothing about grading is assumed.
+            'academics' => [
+                // More than one teacher may hold the same subject in the same class (or stream) at once.
+                'shared_subject_teaching' => ['type' => 'boolean', 'default' => false, 'rules' => ['required', 'boolean']],
+                // Authorised staff may publish results with missing marks, giving a reason. Off: every mark is needed.
+                'publish_incomplete_results' => ['type' => 'boolean', 'default' => false, 'rules' => ['required', 'boolean']],
+                // Promotion preview: students below these figures are flagged for a decision (blank: not checked).
+                'promotion_minimum_average' => ['type' => 'integer', 'default' => null, 'rules' => ['nullable', 'integer', 'between:1,100']],
+                'promotion_minimum_attendance' => ['type' => 'integer', 'default' => null, 'rules' => ['nullable', 'integer', 'between:1,100']],
+                // Class and subject positions on results and report cards.
+                'show_positions' => ['type' => 'boolean', 'default' => false, 'rules' => ['required', 'boolean']],
             ],
             default => throw new InvalidArgumentException("Unknown settings category [{$category}]."),
         };

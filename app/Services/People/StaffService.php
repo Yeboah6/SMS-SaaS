@@ -13,6 +13,7 @@ use App\Models\Academic\Subject;
 use App\Models\Academic\TeachingAssignment;
 use App\Models\People\StaffMember;
 use App\Models\User;
+use App\Services\Academic\TeachingAssignmentService;
 use App\Services\Audit\AuditLogger;
 use App\Services\Authorization\InvitationService;
 use App\Services\Authorization\SchoolMembershipService;
@@ -36,6 +37,7 @@ class StaffService
         private readonly InvitationService $invitations,
         private readonly SchoolMembershipService $memberships,
         private readonly AuditLogger $audit,
+        private readonly TeachingAssignmentService $teaching,
     ) {}
 
     public static function permission(StaffCategory $category, string $action): Permission
@@ -181,7 +183,7 @@ class StaffService
 
         $responsible = SchoolClass::query()->where('class_teacher_id', $staff->getKey())->exists()
             || ClassStream::query()->where('class_teacher_id', $staff->getKey())->exists()
-            || TeachingAssignment::query()->where('staff_member_id', $staff->getKey())->exists();
+            || TeachingAssignment::query()->open()->where('staff_member_id', $staff->getKey())->exists();
 
         if ($responsible) {
             throw ValidationException::withMessages(['staff' => 'Reassign this person\'s classes and subjects before deleting the record.']);
@@ -194,37 +196,17 @@ class StaffService
         });
     }
 
-    /** Assigns a teacher to a class, optionally for one subject (current responsibilities, not a timetable). */
-    public function assignTeaching(User $actor, StaffMember $staff, SchoolClass $class, ?Subject $subject): TeachingAssignment
+    /** Assigns a teacher to a class, optionally for one subject. Kept for the teacher page; see TeachingAssignmentService. */
+    public function assignTeaching(User $actor, StaffMember $staff, SchoolClass $class, ?Subject $subject, ?ClassStream $stream = null): TeachingAssignment
     {
-        $this->authorize($actor, Permission::TeachersUpdate);
-
-        if (! $staff->isTeacher()) {
-            throw ValidationException::withMessages(['school_class_id' => 'Only teaching staff can be given classes.']);
-        }
-
-        try {
-            $assignment = (new TeachingAssignment)->forceFill([
-                'staff_member_id' => $staff->getKey(),
-                'school_class_id' => $class->getKey(),
-                'subject_id' => $subject?->getKey(),
-            ]);
-            $assignment->save();
-        } catch (UniqueConstraintViolationException) {
-            throw ValidationException::withMessages(['school_class_id' => 'This assignment already exists.']);
-        }
-
-        $this->audit->record('teachers.assignment_added', $staff, ['class' => $class->name, 'subject' => $subject?->name], actor: $actor);
-
-        return $assignment;
+        return $this->teaching->assign($actor, $staff, $class, $stream, $subject);
     }
 
+    /** Ends one of the teacher's assignments; it is kept as history. */
     public function removeTeaching(User $actor, StaffMember $staff, TeachingAssignment $assignment): void
     {
-        $this->authorize($actor, Permission::TeachersUpdate);
         abort_unless((int) $assignment->staff_member_id === (int) $staff->getKey(), 404);
 
-        $assignment->delete();
-        $this->audit->record('teachers.assignment_removed', $staff, ['class_id' => $assignment->school_class_id, 'subject_id' => $assignment->subject_id], actor: $actor);
+        $this->teaching->end($actor, $assignment, 'Removed from the teacher record');
     }
 }

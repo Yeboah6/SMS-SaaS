@@ -59,6 +59,7 @@ export default function ShowGradingSystem({ system }) {
                             <th>Range (%)</th>
                             <th>Remark</th>
                             <th>Description</th>
+                            <th>Points</th>
                             <th>Result</th>
                         </tr>
                     </thead>
@@ -71,6 +72,7 @@ export default function ShowGradingSystem({ system }) {
                                 </td>
                                 <td>{band.remark ?? '—'}</td>
                                 <td>{band.description ?? '—'}</td>
+                                <td>{band.gradePoint ?? '—'}</td>
                                 <td>{band.isPass ? 'Pass' : 'Fail'}</td>
                             </tr>
                         ))}

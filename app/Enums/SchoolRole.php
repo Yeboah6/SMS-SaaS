@@ -42,30 +42,44 @@ enum SchoolRole: string
             $p::SubjectsView, $p::SubjectsCreate, $p::SubjectsUpdate, $p::SubjectsDelete,
         ];
 
+        // Phase 10: what every teacher needs for their own classes and subjects (narrowed by academics.all_classes).
+        $teaching = [$p::ExaminationsView, $p::MarksEnter, $p::ResultsView, $p::ReportCardsRemark, $p::TimetableView, $p::CalendarView];
+
         return match ($this) {
             self::Proprietor, self::Headteacher => Permission::school(),
-            // Everything for people and structure except restricted notes, which stay with the school's leadership.
+            // Everything for people and structure except restricted notes, which stay with the school's leadership. It also
+            // holds every teaching permission, because invitations and membership changes refuse a role with permissions
+            // the actor lacks: without them an administrator could not invite or manage teachers. Running examinations,
+            // correcting submitted marks and publishing results stay with the examination roles.
             self::SchoolAdministrator => [
                 $p::SchoolDashboardView, ...$people,
                 $p::AttendanceView, $p::AttendanceRecord, $p::AttendanceCorrect,
                 $p::FinanceView, $p::ReportsView, $p::SchoolSettingsManage, $p::UsersManage, $p::RolesManage, $p::SubscriptionView,
+                $p::AcademicsAllClasses, $p::StudentsPromote, $p::TeachingAssignmentsManage,
+                $p::StaffAttendanceView, $p::StaffAttendanceRecord, $p::StaffAttendanceCorrect,
+                $p::TimetableManage, $p::CalendarManage, ...$teaching,
             ],
             self::AssistantHeadteacher => [
                 $p::SchoolDashboardView, $p::StudentsView, $p::StudentsUpdate, $p::StudentsChangeStatus, $p::StudentsManageNotes,
                 $p::StudentsViewRestrictedNotes, $p::StudentsViewSensitive, $p::ParentsView, $p::TeachersView, $p::StaffView,
                 $p::ClassesView, $p::SubjectsView, $p::AttendanceView, $p::AttendanceCorrect, $p::ExaminationsManage, $p::ReportsView,
+                $p::AcademicsAllClasses, $p::StaffAttendanceView, $p::ExaminationsView, $p::MarksCorrect, $p::ResultsView,
+                $p::ReportCardsRemark, $p::TimetableView, $p::CalendarView,
             ],
-            self::Accountant => [$p::SchoolDashboardView, $p::StudentsView, $p::ParentsView, $p::ClassesView, $p::FinanceView, $p::FinanceManage, $p::ReportsView, $p::SubscriptionView, $p::SubscriptionPay],
-            self::Bursar => [$p::SchoolDashboardView, $p::FinanceView, $p::FinanceManage, $p::ReportsView, $p::SubscriptionView, $p::SubscriptionPay],
-            self::Teacher, self::ClassTeacher => [$p::PortalAccess, $p::StudentsView, $p::StudentsManageNotes, $p::ClassesView, $p::SubjectsView, $p::AttendanceView, $p::AttendanceRecord],
-            self::SubjectTeacher => [$p::PortalAccess, $p::StudentsView, $p::ClassesView, $p::SubjectsView, $p::AttendanceView],
-            self::ExaminationOfficer => [$p::SchoolDashboardView, $p::StudentsView, $p::ClassesView, $p::SubjectsView, $p::ExaminationsManage, $p::ResultsPublish, $p::ReportsView],
+            self::Accountant => [$p::SchoolDashboardView, $p::StudentsView, $p::ParentsView, $p::ClassesView, $p::FinanceView, $p::FinanceManage, $p::ReportsView, $p::SubscriptionView, $p::SubscriptionPay, $p::CalendarView],
+            self::Bursar => [$p::SchoolDashboardView, $p::FinanceView, $p::FinanceManage, $p::ReportsView, $p::SubscriptionView, $p::SubscriptionPay, $p::CalendarView],
+            self::Teacher, self::ClassTeacher => [$p::PortalAccess, $p::StudentsView, $p::StudentsManageNotes, $p::ClassesView, $p::SubjectsView, $p::AttendanceView, $p::AttendanceRecord, ...$teaching],
+            self::SubjectTeacher => [$p::PortalAccess, $p::StudentsView, $p::ClassesView, $p::SubjectsView, $p::AttendanceView, ...$teaching],
+            self::ExaminationOfficer => [
+                $p::SchoolDashboardView, $p::StudentsView, $p::ClassesView, $p::SubjectsView, $p::ExaminationsManage, $p::ResultsPublish, $p::ReportsView,
+                $p::AcademicsAllClasses, $p::ExaminationsView, $p::MarksEnter, $p::MarksCorrect, $p::ResultsView, $p::TimetableView, $p::CalendarView,
+            ],
             self::AdmissionsOfficer => [
                 $p::SchoolDashboardView, $p::StudentsView, $p::StudentsCreate, $p::StudentsUpdate, $p::StudentsAdmit,
                 $p::StudentsManageEnrolments, $p::StudentsImport, $p::StudentsManageDocuments, $p::ParentsView, $p::ParentsCreate,
-                $p::ParentsUpdate, $p::ParentsManageRelationships, $p::ClassesView, $p::SubjectsView,
+                $p::ParentsUpdate, $p::ParentsManageRelationships, $p::ClassesView, $p::SubjectsView, $p::CalendarView,
             ],
-            self::InventoryOfficer => [$p::SchoolDashboardView],
+            self::InventoryOfficer => [$p::SchoolDashboardView, $p::CalendarView],
             self::NonTeachingStaff, self::Parent, self::Student => [$p::PortalAccess],
         };
     }

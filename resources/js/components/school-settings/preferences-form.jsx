@@ -9,7 +9,7 @@ const CHANNEL_LABELS = { in_app: 'In-app', email: 'Email', sms: 'SMS' };
 const REFERENCE_LABELS = { student_number: 'Student number', invoice_number: 'Invoice number', student_name: 'Student name' };
 const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
 
-/** Attendance, financial or notification preferences, saved to the school's settings (PUT to `action`). */
+/** Attendance, academic, financial or notification preferences, saved to the school's settings (PUT to `action`). */
 export function PreferencesForm({ category, values, options, action, submitLabel = 'Save settings', secondary }) {
     const form = useForm({ ...values });
     const errors = form.errors;
@@ -32,7 +32,7 @@ export function PreferencesForm({ category, values, options, action, submitLabel
                     <Toggle
                         id="tracking_enabled"
                         label="Track attendance"
-                        description="Recording attendance arrives with the attendance module; these settings prepare it."
+                        description="When on, class registers and the staff register can be taken on the attendance days below."
                         checked={flag('tracking_enabled')}
                         onChange={(v) => set('tracking_enabled', v)}
                     />
@@ -203,6 +203,58 @@ export function PreferencesForm({ category, values, options, action, submitLabel
                         checked={flag('receipt_show_logo')}
                         onChange={(v) => set('receipt_show_logo', v)}
                     />
+                </>
+            )}
+
+            {category === 'academics' && (
+                <>
+                    <Toggle
+                        id="shared_subject_teaching"
+                        label="Allow shared subject teaching"
+                        description="More than one teacher may hold the same subject in the same class or stream at the same time."
+                        checked={flag('shared_subject_teaching')}
+                        onChange={(v) => set('shared_subject_teaching', v)}
+                    />
+                    <Toggle
+                        id="publish_incomplete_results"
+                        label="Allow publishing incomplete results"
+                        description="Staff who publish results may publish with missing marks, giving a reason that is recorded. When off, every mark is needed."
+                        checked={flag('publish_incomplete_results')}
+                        onChange={(v) => set('publish_incomplete_results', v)}
+                    />
+                    <Toggle
+                        id="show_positions"
+                        label="Show positions"
+                        description="Class and subject positions on results and report cards."
+                        checked={flag('show_positions')}
+                        onChange={(v) => set('show_positions', v)}
+                    />
+                    <div className="grid gap-4 md:grid-cols-2">
+                        <TextField
+                            id="promotion_minimum_average"
+                            label="Promotion: minimum average (%)"
+                            optional
+                            type="number"
+                            min={1}
+                            max={100}
+                            hint="Students below this are flagged in the promotion preview. Leave blank to not check."
+                            value={text('promotion_minimum_average')}
+                            onChange={(v) => set('promotion_minimum_average', v === '' ? null : v)}
+                            error={errors.promotion_minimum_average}
+                        />
+                        <TextField
+                            id="promotion_minimum_attendance"
+                            label="Promotion: minimum attendance (%)"
+                            optional
+                            type="number"
+                            min={1}
+                            max={100}
+                            hint="Students below this are flagged in the promotion preview. Leave blank to not check."
+                            value={text('promotion_minimum_attendance')}
+                            onChange={(v) => set('promotion_minimum_attendance', v === '' ? null : v)}
+                            error={errors.promotion_minimum_attendance}
+                        />
+                    </div>
                 </>
             )}
 

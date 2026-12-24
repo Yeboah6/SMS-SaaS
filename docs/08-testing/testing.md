@@ -148,3 +148,30 @@ Helpers in `tests/Helpers/People.php`:
 
 Phase 9 also updated two earlier tests. The schema test now expects the Phase 9 tables and lists later-phase tables
 that must not exist. The layout test checks the People and Academics navigation by permission.
+
+## Phase 10 academic management tests (Pest, `tests/Feature/Academics`)
+
+Helpers in `tests/Helpers/Academics.php`:
+
+| Helper | What it sets up |
+|---|---|
+| `academicSchools()` | Two schools on Friday 15 January 2027 at 09:00, each with a 2026/2027 year and three terms (first closed, second active from 5 January to 9 April, third planned) |
+| `makeTerms()` | The three terms of a year |
+| `classAt()` | A class at a level, with optional streams |
+| `enrolStudent()` | A student admitted and enrolled through the Phase 9 services |
+| `subjectFor()` | A subject linked to classes |
+| `teacherAccount()` | A user account with a teacher role, linked to a staff record |
+| `gradingSystem()`, `examinationType()` | A grading system with bands, and an examination type |
+| `makeExamination()` | An examination from 22 March to 2 April 2027 with two components (Class work 40/40, Examination 100/60) |
+| `academicSettings()` | Changes Settings → Academic policies or Attendance |
+
+| Test file | What it covers |
+|---|---|
+| `AttendanceTest` | One register per class and day with every student marked; school days inside a term only (no future dates, no closures); students on the register of the class they were in that day; teachers limited to their classes; corrections with a reason and history; summaries per student and class; staff attendance once per person and day, separate from employment status |
+| `ExaminationsTest` | Examinations inside a term with weights adding to 100 that change only in draft; papers without double-booking; marks within the maximum, revisions and corrections; weighted results with absence, exemption, missing marks and exact decimals; publication with the school's own grades; scores outside the scale refused; frozen report cards, withdrawal and versions; published results only, and only a teacher's classes |
+| `PromotionTest` | The preview by class level with graduation from the final class; promote, repeat and graduate in one batch with history and unchanged capacity; nothing saved when any student fails; only the school's own enrolments and classes |
+| `TimetableAndCalendarTest` | Periods in time order without overlaps; class, stream, teacher and room clashes refused with a reason; teaching assignments with history and reassignment; calendar events, closures and the dashboard feed; years and terms in use cannot be deleted |
+| `AcademicHttpTest` | Every Phase 10 page rendered for a school leader from real records, plus the report card PDF; another school's records give 404 for GET, PUT, POST and DELETE; a teacher limited to their classes and subjects with unpublished results hidden; promotion preview and confirmation over HTTP; the JSON clash check, deleting only unused planned years, and the academic policy settings; the dashboard's current year, term, registers and coming dates; a teacher of one stream listing only that stream's registers; a School Administrator's defaults covering every teaching permission, so they can still invite teachers |
+
+Phase 10 also updated earlier tests. The schema test expects the Phase 10 tables and columns. `tests/Pest.php` loads
+the new helpers.

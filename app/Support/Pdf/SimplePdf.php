@@ -3,8 +3,9 @@
 namespace App\Support\Pdf;
 
 /**
- * A deliberately small PDF 1.4 writer for text-only billing documents (invoices and receipts): A4 pages, the
- * standard Helvetica fonts, lines of text and horizontal rules. No external library, no images, no scripts.
+ * A deliberately small PDF 1.4 writer for text-only documents (invoices, receipts, report cards): A4 pages, the
+ * standard Helvetica fonts, lines of text, table rows, coloured bars and horizontal rules. No external library, no
+ * images, no scripts.
  */
 class SimplePdf
 {
@@ -50,6 +51,66 @@ class SimplePdf
         $this->y -= $size * 1.6;
 
         return $this;
+    }
+
+    /**
+     * One table row: each cell starts at the matching column offset (points from the left margin). Cells too wide for
+     * their column are shortened. Pass $fill as #RRGGBB to shade the row behind the text.
+     *
+     * @param  array<int, string>  $cells
+     * @param  array<int, float>  $columns  left offsets of each column, the first normally 0
+     */
+    public function columns(array $cells, array $columns, float $size = 9, bool $bold = false, ?string $fill = null): self
+    {
+        $height = $size * 1.7;
+        $this->ensureSpace($height);
+        $y = $this->y;
+
+        if ($fill !== null && preg_match('/^#[0-9A-Fa-f]{6}$/', $fill)) {
+            $this->current .= sprintf("%s rg %.2F %.2F %.2F %.2F re f 0 g\n", $this->rgb($fill), self::MARGIN - 4, $y - $size * 0.45, self::WIDTH - 2 * self::MARGIN + 8, $height);
+        }
+
+        $right = self::WIDTH - self::MARGIN;
+
+        foreach (array_values($cells) as $i => $cell) {
+            $x = self::MARGIN + ($columns[$i] ?? 0);
+            $limit = (isset($columns[$i + 1]) ? self::MARGIN + $columns[$i + 1] : $right) - $x - 4;
+            $text = $cell;
+
+            while ($text !== '' && $this->width($text, $size, $bold) > $limit) {
+                $text = mb_substr($text, 0, -2).'…';
+                $text = $text === '…' ? '' : $text;
+            }
+
+            $this->text($text, $size, $bold, $x, $y);
+        }
+
+        $this->y -= $height;
+
+        return $this;
+    }
+
+    /** A solid bar across the page in the given #RRGGBB colour (for a school's brand colour). */
+    public function bar(string $color, float $height = 4): self
+    {
+        if (! preg_match('/^#[0-9A-Fa-f]{6}$/', $color)) {
+            return $this;
+        }
+
+        $this->ensureSpace($height + 6);
+        $this->current .= sprintf("%s rg %.2F %.2F %.2F %.2F re f 0 g\n", $this->rgb($color), self::MARGIN, $this->y, self::WIDTH - 2 * self::MARGIN, $height);
+        $this->y -= $height + 8;
+
+        return $this;
+    }
+
+    /** Text centred on the page. */
+    public function centered(string $text, float $size = 10, bool $bold = false): self
+    {
+        $this->ensureSpace($size * 1.5);
+        $x = max(self::MARGIN, (self::WIDTH - $this->width($text, $size, $bold)) / 2);
+
+        return $this->text($text, $size, $bold, $x);
     }
 
     public function space(float $points = 10): self
@@ -154,6 +215,11 @@ class SimplePdf
         if ($this->y - $needed < self::MARGIN) {
             $this->newPage();
         }
+    }
+
+    private function rgb(string $hex): string
+    {
+        return sprintf('%.3F %.3F %.3F', hexdec(substr($hex, 1, 2)) / 255, hexdec(substr($hex, 3, 2)) / 255, hexdec(substr($hex, 5, 2)) / 255);
     }
 
     private function escape(string $text): string

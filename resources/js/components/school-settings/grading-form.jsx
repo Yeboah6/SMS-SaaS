@@ -19,9 +19,17 @@ const EXAMPLE = [
     ['D7', '45', '49.99', 'Pass', true],
     ['E8', '40', '44.99', 'Pass', true],
     ['F9', '0', '39.99', 'Fail', false],
-].map(([code, min, max, remark, pass]) => ({ code: code, description: '', min_score: min, max_score: max, remark: remark, is_pass: pass }));
+].map(([code, min, max, remark, pass]) => ({
+    code: code,
+    description: '',
+    min_score: min,
+    max_score: max,
+    remark: remark,
+    grade_point: '',
+    is_pass: pass,
+}));
 
-const blankBand = () => ({ code: '', description: '', min_score: '', max_score: '', remark: '', is_pass: true });
+const blankBand = () => ({ code: '', description: '', min_score: '', max_score: '', remark: '', grade_point: '', is_pass: true });
 
 /** A grading scale: grades with inclusive percentage ranges that must not overlap. Checked again on the server. */
 export function GradingForm({ system, returnTo, cancelHref }) {
@@ -36,6 +44,7 @@ export function GradingForm({ system, returnTo, cancelHref }) {
             min_score: b.minScore,
             max_score: b.maxScore,
             remark: b.remark ?? '',
+            grade_point: b.gradePoint ?? '',
             is_pass: b.isPass,
         })) ?? [blankBand()],
     });
@@ -110,8 +119,8 @@ export function GradingForm({ system, returnTo, cancelHref }) {
                     </div>
                 </div>
                 <p className="text-xs text-muted-foreground">
-                    Scores are percentages. Ranges include both ends and must not overlap. The example is only a starting point: change it
-                    to match your school.
+                    Scores are percentages. Ranges include both ends and must not overlap. Grade points are optional (used for a grade point
+                    average on report cards). The example is only a starting point: change it to match your school.
                 </p>
                 <InputError message={errors.bands} />
                 <div className="table-wrap">
@@ -123,6 +132,7 @@ export function GradingForm({ system, returnTo, cancelHref }) {
                                 <th>Max %</th>
                                 <th>Remark</th>
                                 <th>Description</th>
+                                <th>Points</th>
                                 <th>Pass</th>
                                 <th className="sr-only">Remove</th>
                             </tr>
@@ -180,6 +190,17 @@ export function GradingForm({ system, returnTo, cancelHref }) {
                                                 value={band.description}
                                                 onChange={(event) => setBand(index, 'description', event.target.value)}
                                             />
+                                        </td>
+                                        <td>
+                                            <input
+                                                aria-label="Grade point (optional)"
+                                                className="field w-20"
+                                                inputMode="decimal"
+                                                placeholder="—"
+                                                value={band.grade_point}
+                                                onChange={(event) => setBand(index, 'grade_point', event.target.value)}
+                                            />
+                                            <InputError message={e.grade_point} />
                                         </td>
                                         <td>
                                             <input

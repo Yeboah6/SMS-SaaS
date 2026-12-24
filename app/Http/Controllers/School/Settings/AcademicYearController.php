@@ -84,6 +84,15 @@ class AcademicYearController extends Controller
         return back()->with('success', "{$term->name} has been closed.");
     }
 
+    /** Deletes a planned year that nothing refers to; the service refuses anything that is academic history. */
+    public function destroy(Request $request, AcademicYear $year): RedirectResponse
+    {
+        $name = $year->name;
+        $this->calendar->delete($request->user(), $year);
+
+        return redirect('/school/settings/academic-years')->with('success', "{$name} deleted.");
+    }
+
     private function redirectAfter(Request $request, string $default): RedirectResponse
     {
         return redirect($request->input('return_to') === 'onboarding' ? '/school/onboarding/academic' : $default);

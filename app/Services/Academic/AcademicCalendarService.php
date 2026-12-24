@@ -119,6 +119,10 @@ class AcademicCalendarService
                     throw ValidationException::withMessages(['terms' => "{$term->name} is {$term->status->value} and cannot be removed."]);
                 }
 
+                if (($used = $this->termUsage($term)) !== []) {
+                    throw ValidationException::withMessages(['terms' => "{$term->name} cannot be removed: it is used by ".self::describe($used).'.']);
+                }
+
                 $term->delete();
                 $changed[] = "term:{$term->code}:removed";
             }
@@ -139,6 +143,10 @@ class AcademicCalendarService
                 }
 
                 $term->fill($this->termAttributes($input));
+
+                if ($term->isDirty(['start_date', 'end_date'])) {
+                    $this->assertTermKeepsRecords($term);
+                }
 
                 if ($term->isDirty(['name', 'code', 'start_date', 'end_date'])) {
                     $changed[] = "term:{$term->code}:updated";
@@ -248,6 +256,117 @@ class AcademicCalendarService
         $this->audit->record('academic_term.closed', $term, ['name' => $term->name, 'academic_year_id' => $term->academic_year_id], null, $actor);
 
         return $term->refresh();
+    }
+
+    /**
+     * Deletes a planned year that nothing refers to (created by mistake). A year that was ever current, or that any
+     * record refers to, is academic history and cannot be deleted.
+     */
+    public function delete(User $actor, AcademicYear $year): void
+    {
+        $this->authorize($actor);
+
+        DB::transaction(function () use ($year, $actor): void {
+            $locked = AcademicYear::query()->whereKey($year->getKey())->lockForUpdate()->firstOrFail();
+
+            if ($locked->status !== AcademicStatus::Planned) {
+                throw ValidationException::withMessages(['status' => "{$locked->name} is {$locked->status->value}: it is part of the school's academic history and cannot be deleted."]);
+            }
+
+            $used = $this->usage($locked);
+
+            foreach ($locked->terms()->get() as $term) {
+                foreach ($this->termUsage($term) as $what => $count) {
+                    $used[$what] = ($used[$what] ?? 0) + $count;
+                }
+            }
+
+            if ($used !== []) {
+                throw ValidationException::withMessages(['status' => "{$locked->name} cannot be deleted: it is used by ".self::describe($used).'.']);
+            }
+
+            $locked->terms()->get()->each(fn (AcademicTerm $term) => $term->delete());
+            $locked->delete();
+
+            $this->audit->record('academic_year.deleted', null, ['name' => $locked->name, 'code' => $locked->code], null, $actor);
+        });
+    }
+
+    /**
+     * Records that refer to a year (its terms aside), by kind. Only kinds with at least one record are listed.
+     *
+     * @return array<string, int>
+     */
+    public function usage(AcademicYear $year): array
+    {
+        return $this->count([
+            'enrolments' => ['student_enrolments', 'academic_year_id'],
+            'admitted students' => ['students', 'admission_academic_year_id'],
+            'calendar events' => ['school_calendar_events', 'academic_year_id'],
+            'promotions from' => ['promotion_batches', 'from_academic_year_id'],
+            'promotions into' => ['promotion_batches', 'to_academic_year_id'],
+            'attendance registers' => ['attendance_sessions', 'academic_year_id'],
+            'examinations' => ['examinations', 'academic_year_id'],
+        ], (int) $year->getKey());
+    }
+
+    /**
+     * @return array<string, int>
+     */
+    public function termUsage(AcademicTerm $term): array
+    {
+        return $this->count([
+            'attendance registers' => ['attendance_sessions', 'academic_term_id'],
+            'examinations' => ['examinations', 'academic_term_id'],
+            'report cards' => ['report_cards', 'academic_term_id'],
+            'timetable lessons' => ['timetable_entries', 'academic_term_id'],
+            'SMS wallet entries' => ['sms_wallet_transactions', 'academic_term_id'],
+        ], (int) $term->getKey());
+    }
+
+    /**
+     * @param  array<string, array{0: string, 1: string}>  $references
+     * @return array<string, int>
+     */
+    private function count(array $references, int $id): array
+    {
+        $schoolId = $this->context->idOrFail();
+        $counts = [];
+
+        foreach ($references as $label => [$table, $column]) {
+            $count = DB::table($table)->where('school_id', $schoolId)->where($column, $id)->count();
+
+            if ($count > 0) {
+                $counts[$label] = $count;
+            }
+        }
+
+        return $counts;
+    }
+
+    /**
+     * @param  array<string, int>  $counts
+     */
+    public static function describe(array $counts): string
+    {
+        return implode(', ', array_map(fn (string $label, int $count) => "{$count} {$label}", array_keys($counts), $counts));
+    }
+
+    /** A term's new dates must still contain its attendance registers and examinations. */
+    private function assertTermKeepsRecords(AcademicTerm $term): void
+    {
+        $start = CarbonImmutable::parse($term->start_date)->toDateString();
+        $end = CarbonImmutable::parse($term->end_date)->toDateString();
+        $schoolId = $this->context->idOrFail();
+
+        $outside = DB::table('attendance_sessions')->where('school_id', $schoolId)->where('academic_term_id', $term->getKey())
+            ->where(fn ($q) => $q->where('session_date', '<', $start)->orWhere('session_date', '>', $end))->count()
+            + DB::table('examinations')->where('school_id', $schoolId)->where('academic_term_id', $term->getKey())
+                ->where(fn ($q) => $q->where('starts_on', '<', $start)->orWhere('ends_on', '>', $end))->count();
+
+        if ($outside > 0) {
+            throw ValidationException::withMessages(['terms' => "{$term->name}'s new dates would leave {$outside} attendance registers or examinations outside the term. Keep the dates around them."]);
+        }
     }
 
     /** True when the school has at least one academic year with at least one term (an onboarding requirement). */

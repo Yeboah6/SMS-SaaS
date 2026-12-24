@@ -2,11 +2,24 @@
 
 use App\Enums\Onboarding\OnboardingStep;
 use App\Enums\People\StaffCategory;
+use App\Http\Controllers\School\Academic\AcademicReportController;
+use App\Http\Controllers\School\Academic\CalendarController;
 use App\Http\Controllers\School\Academic\ClassController;
+use App\Http\Controllers\School\Academic\PromotionController;
 use App\Http\Controllers\School\Academic\SubjectController;
+use App\Http\Controllers\School\Academic\TeachingAssignmentController;
+use App\Http\Controllers\School\Academic\TimetableController;
 use App\Http\Controllers\School\AccessController;
+use App\Http\Controllers\School\Attendance\StaffAttendanceController;
+use App\Http\Controllers\School\Attendance\StudentAttendanceController;
 use App\Http\Controllers\School\BillingController;
 use App\Http\Controllers\School\DashboardController;
+use App\Http\Controllers\School\Examinations\ExaminationController;
+use App\Http\Controllers\School\Examinations\ExaminationPaperController;
+use App\Http\Controllers\School\Examinations\ExaminationTypeController;
+use App\Http\Controllers\School\Examinations\MarksController;
+use App\Http\Controllers\School\Examinations\ReportCardController;
+use App\Http\Controllers\School\Examinations\ResultController;
 use App\Http\Controllers\School\InvitationController;
 use App\Http\Controllers\School\MemberController;
 use App\Http\Controllers\School\OnboardingController;
@@ -95,7 +108,7 @@ Route::middleware('can:school.settings.manage')->group(function () use ($steps) 
         Route::get('/domain', [SettingsController::class, 'domain'])->name('domain');
         Route::put('/domain', [SettingsController::class, 'updateDomain'])->middleware('throttle:10,60')->name('domain.update');
 
-        Route::resource('academic-years', AcademicYearController::class)->except('destroy')->parameters(['academic-years' => 'year'])->whereNumber('year');
+        Route::resource('academic-years', AcademicYearController::class)->parameters(['academic-years' => 'year'])->whereNumber('year');
         Route::post('/academic-years/{year}/activate', [AcademicYearController::class, 'activate'])->whereNumber('year')->name('academic-years.activate');
         Route::post('/academic-years/{year}/close', [AcademicYearController::class, 'close'])->whereNumber('year')->name('academic-years.close');
         Route::post('/academic-terms/{term}/activate', [AcademicYearController::class, 'activateTerm'])->whereNumber('term')->name('academic-terms.activate');
@@ -198,8 +211,8 @@ foreach (['teachers' => StaffCategory::Teaching, 'staff' => StaffCategory::NonTe
         $route(Route::delete('/{staff}/documents/{document}', [StaffController::class, 'destroyDocument'])->middleware('can:staff.manage_documents')->name('documents.destroy'));
 
         if ($category === StaffCategory::Teaching) {
-            $route(Route::post('/{staff}/assignments', [StaffController::class, 'assignTeaching'])->middleware('can:teachers.update')->name('assignments.store'));
-            $route(Route::delete('/{staff}/assignments/{assignment}', [StaffController::class, 'removeTeaching'])->middleware('can:teachers.update')->name('assignments.destroy'));
+            $route(Route::post('/{staff}/assignments', [StaffController::class, 'assignTeaching'])->middleware('can:teaching_assignments.manage')->name('assignments.store'));
+            $route(Route::delete('/{staff}/assignments/{assignment}', [StaffController::class, 'removeTeaching'])->middleware('can:teaching_assignments.manage')->name('assignments.destroy'));
         }
     });
 }
@@ -227,3 +240,115 @@ Route::prefix('subjects')->name('subjects.')->group(function () {
     Route::put('/{subject}', [SubjectController::class, 'update'])->middleware('can:subjects.update')->name('update');
     Route::delete('/{subject}', [SubjectController::class, 'destroy'])->middleware('can:subjects.delete')->name('destroy');
 });
+
+/*
+| Academic management (Phase 10). As above: records are found through school-scoped models (public ULIDs where the
+| record has one), the route checks the base permission and the services check again, including the teacher's own
+| classes and subjects for users without academics.all_classes.
+*/
+Route::prefix('calendar')->name('calendar.')->group(function () {
+    Route::get('/', [CalendarController::class, 'index'])->middleware('can:calendar.view')->name('index');
+    Route::get('/create', [CalendarController::class, 'create'])->middleware('can:calendar.manage')->name('create');
+    Route::post('/', [CalendarController::class, 'store'])->middleware('can:calendar.manage')->name('store');
+    Route::get('/{event}', [CalendarController::class, 'show'])->middleware('can:calendar.view')->name('show');
+    Route::get('/{event}/edit', [CalendarController::class, 'edit'])->middleware('can:calendar.manage')->name('edit');
+    Route::put('/{event}', [CalendarController::class, 'update'])->middleware('can:calendar.manage')->name('update');
+    Route::delete('/{event}', [CalendarController::class, 'destroy'])->middleware('can:calendar.manage')->name('destroy');
+});
+
+Route::prefix('teaching-assignments')->name('teaching-assignments.')->group(function () {
+    Route::get('/', [TeachingAssignmentController::class, 'index'])->middleware('can:teachers.view')->name('index');
+    Route::middleware('can:teaching_assignments.manage')->group(function () {
+        Route::post('/', [TeachingAssignmentController::class, 'store'])->name('store');
+        Route::post('/{assignment}/reassign', [TeachingAssignmentController::class, 'reassign'])->whereNumber('assignment')->name('reassign');
+        Route::post('/{assignment}/end', [TeachingAssignmentController::class, 'end'])->whereNumber('assignment')->name('end');
+    });
+});
+
+Route::prefix('attendance')->name('attendance.')->group(function () {
+    Route::get('/', [StudentAttendanceController::class, 'index'])->middleware('can:attendance.view')->name('index');
+    Route::get('/register', [StudentAttendanceController::class, 'register'])->middleware('can:attendance.view')->name('register');
+    Route::post('/', [StudentAttendanceController::class, 'store'])->middleware(['can:attendance.record', 'throttle:60,1'])->name('store');
+    Route::get('/students/{student}', [StudentAttendanceController::class, 'student'])->middleware('can:attendance.view')->name('students.show');
+    Route::get('/{session}', [StudentAttendanceController::class, 'show'])->middleware('can:attendance.view')->name('show');
+    Route::put('/{session}', [StudentAttendanceController::class, 'update'])->middleware('can:attendance.correct')->name('update');
+});
+
+Route::prefix('staff-attendance')->name('staff-attendance.')->group(function () {
+    Route::get('/', [StaffAttendanceController::class, 'index'])->middleware('can:staff_attendance.view')->name('index');
+    Route::post('/', [StaffAttendanceController::class, 'store'])->middleware(['can:staff_attendance.record', 'throttle:60,1'])->name('store');
+    Route::put('/{entry}', [StaffAttendanceController::class, 'update'])->whereNumber('entry')->middleware('can:staff_attendance.correct')->name('update');
+});
+
+Route::prefix('examinations')->name('examinations.')->group(function () {
+    Route::middleware('can:examinations.manage')->group(function () {
+        Route::get('/types', [ExaminationTypeController::class, 'index'])->name('types.index');
+        Route::post('/types', [ExaminationTypeController::class, 'store'])->name('types.store');
+        Route::put('/types/{type}', [ExaminationTypeController::class, 'update'])->whereNumber('type')->name('types.update');
+        Route::delete('/types/{type}', [ExaminationTypeController::class, 'destroy'])->whereNumber('type')->name('types.destroy');
+        Route::get('/create', [ExaminationController::class, 'create'])->name('create');
+        Route::post('/', [ExaminationController::class, 'store'])->name('store');
+        Route::get('/{examination}/edit', [ExaminationController::class, 'edit'])->name('edit');
+        Route::put('/{examination}', [ExaminationController::class, 'update'])->name('update');
+        Route::delete('/{examination}', [ExaminationController::class, 'destroy'])->name('destroy');
+        Route::post('/{examination}/open', [ExaminationController::class, 'open'])->name('open');
+        Route::post('/{examination}/draft', [ExaminationController::class, 'draft'])->name('draft');
+        Route::post('/{examination}/papers', [ExaminationPaperController::class, 'store'])->name('papers.store');
+        Route::post('/{examination}/papers/generate', [ExaminationPaperController::class, 'generate'])->name('papers.generate');
+        Route::put('/{examination}/papers/{paper}', [ExaminationPaperController::class, 'update'])->scopeBindings()->name('papers.update');
+        Route::delete('/{examination}/papers/{paper}', [ExaminationPaperController::class, 'destroy'])->scopeBindings()->name('papers.destroy');
+    });
+
+    Route::middleware('can:examinations.view')->group(function () {
+        Route::get('/', [ExaminationController::class, 'index'])->name('index');
+        Route::get('/{examination}', [ExaminationController::class, 'show'])->name('show');
+        // The marks service decides per paper: the paper's marks teacher, a teacher of the subject in the class, or all classes.
+        Route::get('/{examination}/papers/{paper}/marks', [MarksController::class, 'show'])->scopeBindings()->name('marks.show');
+        Route::put('/{examination}/papers/{paper}/marks', [MarksController::class, 'update'])->scopeBindings()->middleware('throttle:60,1')->name('marks.update');
+        Route::post('/{examination}/papers/{paper}/submit', [MarksController::class, 'submit'])->scopeBindings()->name('marks.submit');
+        Route::post('/{examination}/papers/{paper}/reopen', [MarksController::class, 'reopen'])->scopeBindings()->middleware('can:marks.correct')->name('marks.reopen');
+    });
+
+    Route::get('/{examination}/results', [ResultController::class, 'show'])->middleware('can:results.view')->name('results');
+    Route::post('/{examination}/publish', [ResultController::class, 'publish'])->middleware('can:results.publish')->name('publish');
+    Route::post('/{examination}/withdraw', [ResultController::class, 'withdraw'])->middleware('can:results.publish')->name('withdraw');
+    Route::get('/{examination}/report-cards', [ReportCardController::class, 'index'])->middleware('can:results.view')->name('report-cards.index');
+    Route::post('/{examination}/report-cards/publish', [ReportCardController::class, 'publish'])->middleware('can:results.publish')->name('report-cards.publish');
+});
+
+Route::prefix('report-cards')->name('report-cards.')->group(function () {
+    // The report card service decides: published cards for the classes a user may see, drafts for those who remark or publish.
+    Route::get('/{card}', [ReportCardController::class, 'show'])->name('show');
+    Route::put('/{card}/remarks', [ReportCardController::class, 'remark'])->middleware('can:report_cards.remark')->name('remarks');
+    Route::get('/{card}/pdf', [ReportCardController::class, 'pdf'])->middleware('throttle:30,1')->name('pdf');
+});
+
+Route::get('/results/students/{student}', [ResultController::class, 'student'])->middleware('can:results.view')->name('results.student');
+
+Route::prefix('timetable')->name('timetable.')->group(function () {
+    Route::get('/', [TimetableController::class, 'index'])->middleware('can:timetable.view')->name('index');
+    Route::get('/print', [TimetableController::class, 'print'])->middleware('can:timetable.view')->name('print');
+    Route::middleware('can:timetable.manage')->group(function () {
+        Route::get('/setup', [TimetableController::class, 'setup'])->name('setup');
+        Route::post('/periods', [TimetableController::class, 'storePeriod'])->name('periods.store');
+        Route::put('/periods/{period}', [TimetableController::class, 'updatePeriod'])->whereNumber('period')->name('periods.update');
+        Route::delete('/periods/{period}', [TimetableController::class, 'destroyPeriod'])->whereNumber('period')->name('periods.destroy');
+        Route::post('/rooms', [TimetableController::class, 'storeRoom'])->name('rooms.store');
+        Route::put('/rooms/{room}', [TimetableController::class, 'updateRoom'])->whereNumber('room')->name('rooms.update');
+        Route::delete('/rooms/{room}', [TimetableController::class, 'destroyRoom'])->whereNumber('room')->name('rooms.destroy');
+        Route::post('/lessons/check', [TimetableController::class, 'check'])->middleware('throttle:120,1')->name('lessons.check');
+        Route::post('/lessons', [TimetableController::class, 'storeLesson'])->name('lessons.store');
+        Route::put('/lessons/{lesson}', [TimetableController::class, 'updateLesson'])->whereNumber('lesson')->name('lessons.update');
+        Route::delete('/lessons/{lesson}', [TimetableController::class, 'destroyLesson'])->whereNumber('lesson')->name('lessons.destroy');
+        Route::post('/copy', [TimetableController::class, 'copy'])->name('copy');
+    });
+});
+
+Route::middleware('can:students.promote')->prefix('promotions')->name('promotions.')->group(function () {
+    Route::get('/', [PromotionController::class, 'index'])->name('index');
+    Route::get('/preview', [PromotionController::class, 'preview'])->name('preview');
+    Route::post('/', [PromotionController::class, 'store'])->middleware('throttle:10,1')->name('store');
+    Route::get('/{batch}', [PromotionController::class, 'show'])->name('show');
+});
+
+Route::get('/academic-reports', AcademicReportController::class)->middleware('can:reports.view')->name('academic-reports');

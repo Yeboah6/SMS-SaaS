@@ -15,8 +15,9 @@ use Illuminate\Validation\ValidationException;
 
 /**
  * School-defined grading scales. Scores are percentages from 0 to 100; each band covers an inclusive range and no two
- * bands of a system may overlap. Comparisons use exact decimals. Results do not exist yet (later phases), so editing a
- * system replaces its bands; once results reference grades, a system in use must be versioned instead of edited.
+ * bands of a system may overlap. Comparisons use exact decimals. Grade points are optional and the school's own.
+ * Editing a system replaces its bands: published results keep the grade (code, remark, points, pass) they were
+ * published with, so a change only affects results computed afterwards.
  */
 class GradingService
 {
@@ -44,6 +45,7 @@ class GradingService
             'bands.*.min_score' => $score,
             'bands.*.max_score' => $score,
             'bands.*.remark' => ['nullable', 'string', 'max:100'],
+            'bands.*.grade_point' => ['nullable', 'numeric', 'between:0,99.99', 'decimal:0,2'],
             'bands.*.is_pass' => ['required', 'boolean'],
         ];
     }
@@ -163,6 +165,7 @@ class GradingService
                 'min_score' => (string) $band['min_score'],
                 'max_score' => (string) $band['max_score'],
                 'remark' => $band['remark'] ?? null,
+                'grade_point' => isset($band['grade_point']) && $band['grade_point'] !== '' ? (string) $band['grade_point'] : null,
                 'sort_order' => $i + 1,
                 'is_pass' => filter_var($band['is_pass'], FILTER_VALIDATE_BOOLEAN),
             ]);

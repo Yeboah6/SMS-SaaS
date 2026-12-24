@@ -20,17 +20,23 @@ it('creates every implemented table from a fresh database', function () {
         // Phase 9: core school administration.
         'school_sequences', 'staff_members', 'staff_identities', 'school_classes', 'class_streams', 'subjects', 'class_subject',
         'teaching_assignments', 'students', 'guardians', 'guardian_student', 'student_enrolments', 'student_class_assignments',
-        'student_notes', 'student_note_revisions', 'school_documents', 'data_imports', 'data_import_rows'] as $table) {
+        'student_notes', 'student_note_revisions', 'school_documents', 'data_imports', 'data_import_rows',
+        // Phase 10: academic management.
+        'school_calendar_events', 'promotion_batches', 'student_promotions', 'attendance_sessions', 'student_attendance',
+        'staff_attendance', 'attendance_corrections', 'examination_types', 'examinations', 'assessment_components',
+        'examination_papers', 'assessment_marks', 'assessment_mark_revisions', 'result_publications', 'examination_results',
+        'report_cards', 'timetable_periods', 'timetable_rooms', 'timetable_entries'] as $table) {
         expect(Schema::hasTable($table))->toBeTrue("Missing table {$table}");
     }
 });
 
 it('does not create future-phase business tables', function () {
     // Subscriptions arrived in Phase 6 (as school_subscriptions), SaaS payments and invoices in Phase 7, student and
-    // staff records in Phase 9 (students, staff_members, student_enrolments). Attendance, promotion, examinations,
-    // results, timetables, school fees and expenses belong to later phases.
+    // staff records in Phase 9 (students, staff_members, student_enrolments), and attendance, promotion, examinations,
+    // results and timetables in Phase 10 under their own names (student_attendance, promotion_batches, examinations,
+    // examination_results, timetable_entries ...). School fees and expenses belong to later phases.
     foreach (['teachers', 'enrolments', 'fee_invoices', 'fee_payments', 'subscriptions', 'attendances', 'attendance_records',
-        'promotions', 'exams', 'examinations', 'marks', 'results', 'timetables', 'expenses'] as $table) {
+        'promotions', 'exams', 'marks', 'results', 'timetables', 'expenses'] as $table) {
         expect(Schema::hasTable($table))->toBeFalse("Unexpected table {$table}");
     }
 });
@@ -54,7 +60,9 @@ it('can roll back every migration and run them all again', function () {
         ->and(Schema::hasTable('grading_bands'))->toBeFalse()
         ->and(Schema::hasTable('school_onboardings'))->toBeFalse()
         ->and(Schema::hasTable('students'))->toBeFalse()
-        ->and(Schema::hasTable('staff_members'))->toBeFalse();
+        ->and(Schema::hasTable('staff_members'))->toBeFalse()
+        ->and(Schema::hasTable('examinations'))->toBeFalse()
+        ->and(Schema::hasTable('timetable_entries'))->toBeFalse();
 
     $this->artisan('migrate')->assertSuccessful();
 
@@ -64,5 +72,7 @@ it('can roll back every migration and run them all again', function () {
         ->and(Schema::hasTable('subscription_events'))->toBeTrue()
         ->and(Schema::hasTable('receipts'))->toBeTrue()
         ->and(Schema::hasTable('grading_bands'))->toBeTrue()
-        ->and(Schema::hasTable('data_import_rows'))->toBeTrue();
+        ->and(Schema::hasTable('data_import_rows'))->toBeTrue()
+        ->and(Schema::hasTable('report_cards'))->toBeTrue()
+        ->and(Schema::hasColumn('teaching_assignments', 'ended_on'))->toBeTrue();
 });

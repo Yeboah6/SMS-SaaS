@@ -50,6 +50,7 @@ class SettingsController extends Controller
                 'academic' => ['configured' => AcademicYear::query()->exists(), 'summary' => $current ? "Current year: {$current->name}" : null],
                 'grading' => ['configured' => GradingSystem::query()->exists(), 'summary' => GradingSystem::query()->where('is_default', true)->value('name')],
                 'attendance' => ['configured' => $this->configuration->isConfigured('attendance'), 'summary' => null],
+                'academics' => ['configured' => $this->configuration->isConfigured('academics'), 'summary' => null],
                 'finance' => ['configured' => $this->configuration->isConfigured('finance'), 'summary' => $school->currency],
                 'notifications' => ['configured' => $this->configuration->isConfigured('notifications'), 'summary' => null],
                 'people' => ['configured' => SchoolSetting::query()->where('category', PeopleSettings::CATEGORY)->exists(), 'summary' => null],

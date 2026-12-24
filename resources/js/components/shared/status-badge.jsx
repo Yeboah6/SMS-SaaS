@@ -72,6 +72,28 @@ const variants = {
     duplicate: 'warning',
     imported: 'success',
     skipped: 'muted',
+    // Academic management (Phase 10)
+    draft: 'muted',
+    published: 'success',
+    submitted: 'success',
+    promoted: 'success',
+    repeated: 'warning',
+    excluded: 'muted',
+    present: 'success',
+    absent: 'danger',
+    late: 'warning',
+    excused: 'default',
+    sick: 'warning',
+    scored: 'success',
+    exempt: 'muted',
+    eligible: 'success',
+    ineligible: 'danger',
+    exceptional: 'warning',
+    holiday: 'warning',
+    school_event: 'default',
+    academic_date: 'default',
+    examination: 'default',
+    meeting: 'default',
 };
 
 /** Coloured pill for any lifecycle or priority value. */

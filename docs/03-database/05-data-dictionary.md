@@ -2,6 +2,8 @@
 
 Implemented tables (Phase 2) are exact. For **designed** tables the lists contain the core columns that define the table's purpose and relationships; the final column list is confirmed in the phase that implements the module. Every school-owned table also has the columns shown (`id`, `school_id`, timestamps) added by convention.
 
+The attendance, examination, timetable, calendar and promotion entries below are the original designs. The tables built in Phase 10 differ from them; their exact columns, keys and checks are in [13-academic-management/database.md](../13-academic-management/database.md) and the migrations `2026_12_28_000001` to `000004`.
+
 Type notation: `(enum)` columns are stored as short strings and cast to a PHP backed enum. `ulid` columns hold public identifiers. Money is `DECIMAL(14,2)` with a `currency` column.
 
 

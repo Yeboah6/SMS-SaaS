@@ -8,7 +8,7 @@ pest()->extend(TestCase::class)->use(RefreshDatabase::class)
     ->beforeEach(fn () => app(SchoolContext::class)->markPlatform())
     ->in('Feature/Database');
 
-pest()->extend(TestCase::class)->use(RefreshDatabase::class)->in('Feature/Tenancy', 'Feature/Access', 'Feature/Platform', 'Feature/Subscriptions', 'Feature/Payments', 'Feature/Onboarding', 'Feature/People');
+pest()->extend(TestCase::class)->use(RefreshDatabase::class)->in('Feature/Tenancy', 'Feature/Access', 'Feature/Platform', 'Feature/Subscriptions', 'Feature/Payments', 'Feature/Onboarding', 'Feature/People', 'Feature/Academics');
 
 pest()->extend(TestCase::class)->in('Feature/Schema');
 
@@ -18,4 +18,5 @@ require_once __DIR__.'/Helpers/Subscriptions.php';
 require_once __DIR__.'/Helpers/Payments.php';
 require_once __DIR__.'/Helpers/Onboarding.php';
 require_once __DIR__.'/Helpers/People.php';
+require_once __DIR__.'/Helpers/Academics.php';
 require_once __DIR__.'/Feature/Tenancy/Helpers.php';

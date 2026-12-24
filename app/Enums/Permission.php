@@ -61,6 +61,23 @@ enum Permission: string
     case ExaminationsManage = 'examinations.manage';
     case ResultsPublish = 'results.publish';
     case ReportsView = 'reports.view';
+    // School: academic management (Phase 10)
+    /** Work with the academic records of every class. Without it, a teacher only sees the classes and subjects they teach. */
+    case AcademicsAllClasses = 'academics.all_classes';
+    case StudentsPromote = 'students.promote';
+    case TeachingAssignmentsManage = 'teaching_assignments.manage';
+    case StaffAttendanceView = 'staff_attendance.view';
+    case StaffAttendanceRecord = 'staff_attendance.record';
+    case StaffAttendanceCorrect = 'staff_attendance.correct';
+    case ExaminationsView = 'examinations.view';
+    case MarksEnter = 'marks.enter';
+    case MarksCorrect = 'marks.correct';
+    case ResultsView = 'results.view';
+    case ReportCardsRemark = 'report_cards.remark';
+    case TimetableView = 'timetable.view';
+    case TimetableManage = 'timetable.manage';
+    case CalendarView = 'calendar.view';
+    case CalendarManage = 'calendar.manage';
     // School: administration
     case SchoolSettingsManage = 'school.settings.manage';
     case UsersManage = 'users.manage';

@@ -8,7 +8,7 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 /** One grade of a grading system: a score range (percent, inclusive) with its code, remark and pass/fail meaning. */
-#[Fillable(['code', 'description', 'min_score', 'max_score', 'remark', 'sort_order', 'is_pass'])]
+#[Fillable(['code', 'description', 'min_score', 'max_score', 'remark', 'grade_point', 'sort_order', 'is_pass'])]
 class GradingBand extends Model
 {
     use BelongsToSchool;
@@ -18,7 +18,7 @@ class GradingBand extends Model
      */
     protected function casts(): array
     {
-        return ['min_score' => 'decimal:2', 'max_score' => 'decimal:2', 'sort_order' => 'integer', 'is_pass' => 'boolean'];
+        return ['min_score' => 'decimal:2', 'max_score' => 'decimal:2', 'grade_point' => 'decimal:2', 'sort_order' => 'integer', 'is_pass' => 'boolean'];
     }
 
     public function gradingSystem(): BelongsTo

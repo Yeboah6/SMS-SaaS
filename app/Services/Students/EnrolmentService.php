@@ -211,6 +211,78 @@ class EnrolmentService
         return $enrolment;
     }
 
+    /**
+     * Year-end progression, inside underSchoolLock(): completes the student's enrolment of the year that is ending and
+     * opens an active enrolment in the next year, in the next class (promotion) or the same class (repeating). The
+     * number of active students does not change, so no subscription capacity is used; class and stream sizes still
+     * apply. The new enrolment starts on the first day of the new year, which may still be ahead.
+     */
+    public function progressLocked(User $actor, StudentEnrolment $from, AcademicYear $toYear, SchoolClass $class, ?ClassStream $stream, string $reason): StudentEnrolment
+    {
+        $from = StudentEnrolment::query()->whereKey($from->getKey())->lockForUpdate()->firstOrFail();
+
+        if ($from->status !== EnrolmentStatus::Active) {
+            throw ValidationException::withMessages(['student' => 'The enrolment has already ended.']);
+        }
+
+        [, $class, $stream] = $this->placement(['academic_year_id' => $toYear->getKey(), 'school_class_id' => $class->getKey(), 'class_stream_id' => $stream?->getKey()]);
+        $endedOn = $this->completeLocked($actor, $from, $reason);
+        $startsOn = $endedOn->gt($toYear->start_date) ? $endedOn : CarbonImmutable::parse($toYear->start_date);
+
+        $this->assertClassHasRoom($toYear, $class, $stream);
+
+        try {
+            $enrolment = (new StudentEnrolment)->forceFill([
+                'student_id' => $from->student_id,
+                'academic_year_id' => $toYear->getKey(),
+                'school_class_id' => $class->getKey(),
+                'class_stream_id' => $stream?->getKey(),
+                'status' => EnrolmentStatus::Active,
+                'enrolled_on' => $startsOn,
+                'created_by' => $actor->getKey(),
+            ]);
+            $enrolment->save();
+        } catch (UniqueConstraintViolationException) {
+            throw ValidationException::withMessages(['student' => 'The student already has an active enrolment.']);
+        }
+
+        $this->openAssignment($actor, $enrolment, $class, $stream, $startsOn, $reason);
+
+        return $enrolment;
+    }
+
+    /** Completes the enrolment of a student who finishes their final class, and marks the student as graduated. */
+    public function graduateLocked(User $actor, StudentEnrolment $from, string $reason): void
+    {
+        $from = StudentEnrolment::query()->whereKey($from->getKey())->lockForUpdate()->firstOrFail();
+
+        if ($from->status !== EnrolmentStatus::Active) {
+            throw ValidationException::withMessages(['student' => 'The enrolment has already ended.']);
+        }
+
+        $this->completeLocked($actor, $from, $reason);
+        Student::query()->whereKey($from->student_id)->lockForUpdate()->firstOrFail()
+            ->forceFill(['status' => StudentStatus::Graduated, 'status_changed_at' => now()])->save();
+    }
+
+    /** Ends an active enrolment as completed: today, or the last day of its year if that has passed. */
+    private function completeLocked(User $actor, StudentEnrolment $enrolment, string $reason): CarbonImmutable
+    {
+        $yearEnd = CarbonImmutable::parse(AcademicYear::query()->whereKey($enrolment->academic_year_id)->value('end_date'));
+        $ended = CarbonImmutable::today()->gt($yearEnd) ? $yearEnd : CarbonImmutable::today();
+        $ended = $ended->lt($enrolment->enrolled_on) ? CarbonImmutable::parse($enrolment->enrolled_on) : $ended;
+
+        $enrolment->assignments()->whereNull('effective_to')->update(['effective_to' => $ended->toDateString(), 'updated_at' => now()]);
+        $enrolment->forceFill([
+            'status' => EnrolmentStatus::Completed,
+            'ended_on' => $ended,
+            'end_reason' => $reason,
+            'ended_by' => $actor->getKey(),
+        ])->save();
+
+        return $ended;
+    }
+
     /** Throws a validation error that says why the school cannot take another student. */
     public function assertCapacity(School $school, int $count = 1): void
     {

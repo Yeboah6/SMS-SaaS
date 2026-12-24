@@ -4,6 +4,7 @@ import { useState } from 'react';
 import { ConfirmDialog } from '@/components/shared/confirm-dialog';
 import { PageHeader } from '@/components/shared/page-header';
 import { StatusBadge } from '@/components/shared/status-badge';
+import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 
 export default function ShowAcademicYear({ year }) {
@@ -29,6 +30,7 @@ export default function ShowAcademicYear({ year }) {
                 ]}
                 actions={
                     <div className="flex flex-wrap items-center gap-2">
+                        {year.isCurrent && <Badge variant="success">Current dates</Badge>}
                         <StatusBadge value={year.status} />
                         {year.status !== 'closed' && (
                             <Button variant="outline" asChild>
@@ -43,6 +45,23 @@ export default function ShowAcademicYear({ year }) {
                                 confirmLabel="Make current"
                                 processing={processing}
                                 onConfirm={(_, close) => post(`/school/settings/academic-years/${year.id}/activate`, close)}
+                            />
+                        )}
+                        {year.status === 'planned' && (
+                            <ConfirmDialog
+                                trigger={<Button variant="outline">Delete</Button>}
+                                title={`Delete ${year.name}?`}
+                                description="Only a planned year that nothing refers to can be deleted. Years with enrolments, registers, examinations or other records are kept as academic history."
+                                confirmLabel="Delete year"
+                                destructive
+                                processing={processing}
+                                onConfirm={(_, close) =>
+                                    router.delete(`/school/settings/academic-years/${year.id}`, {
+                                        onStart: () => setProcessing(true),
+                                        onFinish: () => setProcessing(false),
+                                        onSuccess: close,
+                                    })
+                                }
                             />
                         )}
                         {year.status === 'active' && (
@@ -75,7 +94,10 @@ export default function ShowAcademicYear({ year }) {
                         {year.terms.map((term) => (
                             <tr key={term.id}>
                                 <td>{term.sequence}</td>
-                                <td className="font-medium">{term.name}</td>
+                                <td className="font-medium">
+                                    {term.name}
+                                    {term.isCurrent && <span className="ml-2 text-xs font-normal text-success">· today</span>}
+                                </td>
                                 <td>{term.code ?? '—'}</td>
                                 <td className="whitespace-nowrap">
                                     {term.startDate} – {term.endDate}

@@ -27,9 +27,11 @@ trait PresentsSchoolConfiguration
     protected function academicYear(AcademicYear $year): array
     {
         $year->loadMissing('terms');
+        $today = now()->toDateString();
 
         return [
             'id' => $year->getKey(),
+            'isCurrent' => $year->start_date->toDateString() <= $today && $year->end_date->toDateString() >= $today,
             'name' => $year->name,
             'code' => $year->code,
             'startDate' => $year->start_date->toDateString(),
@@ -43,6 +45,7 @@ trait PresentsSchoolConfiguration
                 'startDate' => $term->start_date->toDateString(),
                 'endDate' => $term->end_date->toDateString(),
                 'status' => $term->status->value,
+                'isCurrent' => $term->start_date->toDateString() <= $today && $term->end_date->toDateString() >= $today,
             ])->values()->all(),
         ];
     }
@@ -74,6 +77,7 @@ trait PresentsSchoolConfiguration
                 'minScore' => (string) $band->min_score,
                 'maxScore' => (string) $band->max_score,
                 'remark' => $band->remark,
+                'gradePoint' => $band->grade_point === null ? null : (string) $band->grade_point,
                 'isPass' => $band->is_pass,
             ])->values()->all(),
         ];

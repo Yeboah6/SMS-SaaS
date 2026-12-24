@@ -1,5 +1,17 @@
 import { Head, Link } from '@inertiajs/react';
-import { Bell, Building2, CalendarDays, ChevronRight, ClipboardCheck, Globe, GraduationCap, Palette, Users, Wallet } from 'lucide-react';
+import {
+    Bell,
+    BookOpenCheck,
+    Building2,
+    CalendarDays,
+    ChevronRight,
+    ClipboardCheck,
+    Globe,
+    GraduationCap,
+    Palette,
+    Users,
+    Wallet,
+} from 'lucide-react';
 
 import { PageHeader } from '@/components/shared/page-header';
 import { StatusBadge } from '@/components/shared/status-badge';
@@ -48,6 +60,13 @@ const CARDS = [
         description: 'Days, times and statuses.',
         href: '/school/settings/attendance',
         icon: ClipboardCheck,
+    },
+    {
+        key: 'academics',
+        title: 'Academic policy',
+        description: 'Shared teaching, results publishing, positions, promotion.',
+        href: '/school/settings/academics',
+        icon: BookOpenCheck,
     },
     {
         key: 'finance',

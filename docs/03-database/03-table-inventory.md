@@ -15,7 +15,7 @@ Ownership: **S** = carries `school_id`, **P** = belongs to KEKStudios (may refer
 | `school_settings` | S | Typed key/value configuration per school. | no | Implemented (Phase 2) |
 | `academic_years` | S | A school's academic year (for example 2025/2026). | no | Implemented (Phase 2) |
 | `academic_terms` | S | A term inside an academic year. | no | Implemented (Phase 2) |
-| `school_calendar_events` | S | Holidays, closures and school events (renamed from school_calendars). | no | Designed |
+| `school_calendar_events` | S | Holidays, closures and school events (renamed from school_calendars). | no | Implemented (Phase 10) |
 | `school_onboarding_records` | P | KEKStudios' record of a school's onboarding steps and sign-off. | no | Designed |
 | `school_memberships` | S | Links a global user to a school; a user may belong to many schools. Status gates all school access. | no | Implemented (Phase 4) |
 | `school_invitations` | S | Invitations to join a school. Only the SHA-256 hash of the token is stored. | no | Implemented (Phase 4) |
@@ -49,7 +49,8 @@ Implemented in Phase 9 (see [docs/12-core-school-administration](../12-core-scho
 | `school_documents` | S | Private documents of students and staff (replaces the designed `student_documents`). | yes | Implemented (Phase 9) |
 | `data_imports` | S | Import runs: file, options, status and counts. | no | Implemented (Phase 9) |
 | `data_import_rows` | S | Rows of an import with encrypted payload, status and errors. | no | Implemented (Phase 9) |
-| `student_promotions` | S | Promotion or retention of a student between academic years. | no | Designed (later phase) |
+| `promotion_batches` | S | One promotion run with counts per decision and the students left out. | no | Implemented (Phase 10) |
+| `student_promotions` | S | Promotion, repetition, graduation or exclusion of a student between academic years. | no | Implemented (Phase 10) |
 | `student_transfers`, `student_status_histories` | S | Not needed: transfers are enrolment end states, and status changes are in the audit log. | — | Not built |
 
 ## 5.4 Parent management
@@ -67,7 +68,7 @@ Implemented in Phase 9 (see [docs/12-core-school-administration](../12-core-scho
 | `staff_members` | S | Every employee, teaching and non-teaching (`category`); replaces the designed `staff` and `teachers`. | yes | Implemented (Phase 9) |
 | `staff_identities` | S | Internal identities (not mailboxes), active and retired; unique platform-wide. Replaces `staff_school_identities` and `staff_identity_histories`. | no | Implemented (Phase 9) |
 | `school_sequences` | S | Per-school counters for admission and staff numbers. | no | Implemented (Phase 9) |
-| `teaching_assignments` | S | A teacher's current classes and subjects (replaces `teacher_assignments` and `subject_teacher_assignments`). | no | Implemented (Phase 9) |
+| `teaching_assignments` | S | A teacher's classes, streams and subjects, with ended assignments kept as history (replaces `teacher_assignments` and `subject_teacher_assignments`). | no | Implemented (Phase 9, extended in Phase 10) |
 | `staff_departments`, `staff_employment_histories` | S | Department is a text field; employment changes are in the audit log. | — | Not built |
 
 ## 5.6 Classes and subjects
@@ -81,13 +82,15 @@ Implemented in Phase 9 (see [docs/12-core-school-administration](../12-core-scho
 
 ## 5.7 Attendance
 
+Implemented in Phase 10 (see [docs/13-academic-management](../13-academic-management/database.md)).
+
 | Table | Own. | Purpose | Soft delete | Status |
 |---|---|---|---|---|
-| `attendance_sessions` | S | One attendance-taking occasion for a class or staff group on a date. | no | Designed |
-| `student_attendance` | S | A student's mark in an attendance session. | no | Designed |
-| `staff_attendance` | S | A staff member's attendance on a date. | no | Designed |
-| `attendance_corrections` | S | Audited correction of an attendance mark. | no | Designed |
-| `attendance_settings` | S | Per-school attendance rules (one row per school). | no | Designed |
+| `attendance_sessions` | S | A class register: one class or stream on one date. | no | Implemented (Phase 10) |
+| `student_attendance` | S | A student's mark in an attendance session. | no | Implemented (Phase 10) |
+| `staff_attendance` | S | A staff member's attendance on a date. | no | Implemented (Phase 10) |
+| `attendance_corrections` | S | Audited correction of an attendance mark. | no | Implemented (Phase 10) |
+| `attendance_settings` | S | Per-school attendance rules (one row per school). | no | Not built: kept in `school_settings` (category `attendance`) |
 
 ## 5.8 School financial management
 
@@ -109,26 +112,32 @@ Implemented in Phase 9 (see [docs/12-core-school-administration](../12-core-scho
 
 ## 5.9 Examinations and results
 
+Implemented in Phase 10 (see [docs/13-academic-management](../13-academic-management/database.md)).
+
 | Table | Own. | Purpose | Soft delete | Status |
 |---|---|---|---|---|
-| `examination_types` | S | Class test, mid-term, end of term, mock. | no | Designed |
-| `examinations` | S | An examination event in a term. | no | Designed |
-| `assessment_components` | S | Scored parts of an assessment (class score, exam score) and their weights. | no | Designed |
-| `student_assessments` | S | A student's score in one component of an examination for a subject. | no | Designed |
+| `examination_types` | S | Class test, mid-term, end of term, mock. | no | Implemented (Phase 10) |
+| `examinations` | S | An examination event in a term. | no | Implemented (Phase 10) |
+| `assessment_components` | S | Scored parts of an assessment (class score, exam score) and their weights. | no | Implemented (Phase 10) |
+| `examination_papers` | S | The schedule: one paper per class or stream and subject, with its marks teacher. | no | Implemented (Phase 10) |
+| `assessment_marks` | S | A student's mark in one component of a paper (replaces the designed `student_assessments`). | no | Implemented (Phase 10) |
+| `assessment_mark_revisions` | S | Every change to a mark, with the reason and who made it. | no | Implemented (Phase 10) |
 | `grading_systems` | S | Named grading scale of a school, one default per school (replaces the designed `grading_scales`). | no | Implemented (Phase 8) |
-| `grading_bands` | S | Grades of a scale with inclusive score ranges; composite FK to its scale and school (replaces `grading_scale_items`). | no | Implemented (Phase 8) |
-| `examination_results` | S | Computed result of a student for a subject in an examination. | no | Designed |
-| `result_publications` | S | Release of results to parents and students. | no | Designed |
-| `report_cards` | S | Generated report card for a student and term. | no | Designed |
+| `grading_bands` | S | Grades of a scale with inclusive score ranges; composite FK to its scale and school (replaces `grading_scale_items`). | no | Implemented (Phase 8; optional grade point added in Phase 10) |
+| `examination_results` | S | Published result of a student for a subject in an examination. | no | Implemented (Phase 10) |
+| `result_publications` | S | Each publication (and withdrawal) of an examination's results. | no | Implemented (Phase 10) |
+| `report_cards` | S | Versioned report card of a student for an examination, frozen when published. | no | Implemented (Phase 10) |
 
 ## 5.10 Timetable
 
+Implemented in Phase 10 (see [docs/13-academic-management](../13-academic-management/database.md)).
+
 | Table | Own. | Purpose | Soft delete | Status |
 |---|---|---|---|---|
-| `timetable_versions` | S | Versioned timetable for a term. | no | Designed |
-| `timetable_periods` | S | Time slots of the school day. | no | Designed |
-| `timetable_rooms` | S | Rooms and venues. | no | Designed |
-| `timetable_entries` | S | A scheduled lesson. | no | Designed |
+| `timetable_versions` | S | Versioned timetable for a term. | no | Not built: one timetable per term, copied between terms |
+| `timetable_periods` | S | Time slots of the school day. | no | Implemented (Phase 10) |
+| `timetable_rooms` | S | Rooms and venues. | no | Implemented (Phase 10) |
+| `timetable_entries` | S | A scheduled lesson. | no | Implemented (Phase 10) |
 
 ## 5.11 Book inventory (no library management)
 

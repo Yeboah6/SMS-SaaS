@@ -7,7 +7,11 @@ import { StatusBadge } from '@/components/shared/status-badge';
 const TITLES = {
     attendance: {
         title: 'Attendance',
-        description: 'How your school runs attendance. Recording attendance arrives with the attendance module.',
+        description: 'How your school runs attendance: school days, times and the statuses used on registers.',
+    },
+    academics: {
+        title: 'Academic policy',
+        description: 'Subject teaching, publishing results, positions and promotion thresholds.',
     },
     finance: {
         title: 'Financial settings',

@@ -59,21 +59,28 @@ Runs on 23 December 2026, on the development machine (Windows, XAMPP MySQL):
 | The seven corrected tests, rerun against the already migrated test database | 7 passed (99 assertions) |
 | `npm test` | 13 passed |
 | `npm run lint`, `npm run build` | No errors (the build warns that the main chunk is larger than 500 kB) |
+| `php artisan test --parallel --processes=4` (whole suite, after the Phase 9.2 corrections; 3 h 20 min) | 600 tests (the 588 above plus the 12 in `TenantRoleIsolationTest`): 600 passed, 0 failed, 0 errors, 4,038 assertions |
 
-### Failures that predate Phase 9
+### Failures that predate Phase 9 (fixed in Phase 9.2)
 
-These eight were already failing at Phase 6 and are left unchanged:
+These eight were already failing at Phase 6. Phase 9.2 found the cause of each and fixed it. None was fixed by
+weakening a permission or an isolation check:
 - **Sign-in in an empty test database.** Two tests (`Auth/AuthenticationTest`, `Access/AuthenticationTest`) sign in
-  without seeding permissions. `RecordSuccessfulLogin` then asks Spatie about a platform permission that does not
-  exist, which throws. Seeded databases are not affected.
+  without seeding permissions. `RecordSuccessfulLogin` asked Spatie about a platform permission that did not exist,
+  which threw, and sign-in failed with a server error. *Fixed in the application:* `PlatformAccess` uses
+  `checkPermissionTo()`, so a permission missing from the database counts as not granted.
 - **Roles after switching schools.** Three tests (`MembershipTest`, `ContextIsolationTest`, `SchoolRolesTest`) move
-  the same `User` object between schools within one process. The roles loaded for the first school are reused for
-  the second.
-- **Accepted invitation audit.** `AuditTest` does not find `invitation.accepted` in the school audit log.
-- **Seeder domain.** `DevelopmentSeederTest` expects `sample-school.sms.test`. The configured suffix is
-  `platform.test`.
-- **Notification query.** `NotificationCentreTest` plucks `data.title`, which MySQL reads as a column of a table
-  named `data`. This is a mistake in the test.
+  the same `User` object between schools within one process. The roles loaded for the first school were reused for
+  the second. *Fixed in the application:* `User` remembers which permission team its roles and permissions were read
+  for, and reads them again for any other team. See
+  [Team context management](../07-development/authentication-and-authorization.md).
+- **Accepted invitation audit.** `AuditTest` did not find `invitation.accepted` in the school audit log. The test
+  accepted the invitation while the inviting administrator was still signed in, so the application correctly refused
+  it as an email mismatch. *Fixed in the test:* it signs out first and checks that the acceptance succeeds.
+- **Seeder domain.** `DevelopmentSeederTest` expected `sample-school.sms.test`. The seeder uses the configured
+  suffix, which is `platform.test` in the test environment. *Fixed in the test:* it reads the configured suffix.
+- **Notification query.** `NotificationCentreTest` plucked `data.title` in SQL, which MySQL reads as a column of a
+  table named `data`. *Fixed in the test:* it plucks from the loaded notifications.
 
 ### Checks against the development database
 
@@ -108,7 +115,10 @@ These checks found three bugs that the tests had not yet run into. All are fixed
   build succeeds, and the server-rendered page data for each page was checked with in-process requests. No page was
   clicked through, and no form was submitted from a browser.
 - **Concurrent requests in production.** The capacity lock and the unique indexes are tested within one test process.
-  Two real requests racing each other were not run.
+  In Phase 9.2, separate PHP processes enrolled students at the same time into a test school on the development MySQL
+  server, with one place left. One process also held the school lock while the other two started. Exactly one was
+  enrolled and the other was refused with the capacity message, and the count never exceeded the limit. This was not
+  run against production, through the web server, or under real load.
 - **Email delivery.** The invitation and identity-change messages are checked as notifications; none was sent through
   a real mail server.
 - **Spreadsheets saved by other programs.** The import was tested with CSV files and with an `.xlsx` file built the way

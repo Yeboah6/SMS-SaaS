@@ -2,13 +2,25 @@
 
 namespace App\Http\Controllers\School;
 
+use App\Enums\Academic\AttendanceStatus;
+use App\Enums\AcademicStatus;
 use App\Enums\Onboarding\OnboardingStatus;
 use App\Enums\Onboarding\OnboardingStep;
+use App\Enums\People\RecordStatus;
 use App\Enums\Permission;
 use App\Http\Controllers\Controller;
+use App\Models\Academic\AcademicTerm;
+use App\Models\Academic\AcademicYear;
+use App\Models\Academic\SchoolClass;
+use App\Models\Attendance\AttendanceSession;
+use App\Models\Attendance\StudentAttendance;
+use App\Services\Academic\CalendarFeed;
+use App\Services\Academic\TeacherScope;
 use App\Services\Onboarding\SchoolOnboardingService;
+use Carbon\CarbonImmutable;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Inertia\Inertia;
 use Inertia\Response;
 
@@ -19,7 +31,7 @@ use Inertia\Response;
  */
 class DashboardController extends Controller
 {
-    public function __invoke(Request $request, SchoolOnboardingService $onboarding): Response|RedirectResponse
+    public function __invoke(Request $request, SchoolOnboardingService $onboarding, CalendarFeed $feed): Response|RedirectResponse
     {
         $record = $onboarding->current();
         $canSetUp = $request->user()->hasPermissionTo(Permission::SchoolSettingsManage->value);
@@ -49,6 +61,54 @@ class DashboardController extends Controller
                 'completed' => $record->status === OnboardingStatus::Completed,
                 'reminders' => $reminders,
             ],
+            'academic' => $this->academic($request, $feed),
         ]);
+    }
+
+    /**
+     * The current academic year and term, today's registers and the coming dates, from the school's own records.
+     *
+     * @return array<string, mixed>
+     */
+    private function academic(Request $request, CalendarFeed $feed): array
+    {
+        $user = $request->user();
+        $today = CarbonImmutable::today();
+        $year = AcademicYear::query()->where('status', AcademicStatus::Active->value)->first();
+        $term = AcademicTerm::query()->where('status', AcademicStatus::Active->value)->first();
+        $attendance = null;
+
+        if ($user->hasPermissionTo(Permission::AttendanceView->value)) {
+            $scope = TeacherScope::for($user);
+            $classIds = $scope->classIds();
+            $classes = SchoolClass::query()->where('status', RecordStatus::Active->value)->when($classIds !== null, fn ($q) => $q->whereIn('id', $classIds ?: [0]))->count();
+            $sessions = $scope->restrictStreams(AttendanceSession::query()->where('session_date', $today->toDateString()));
+            $marks = StudentAttendance::query()->whereIn('attendance_session_id', (clone $sessions)->select('id'))
+                ->groupBy('status')->pluck(DB::raw('COUNT(*)'), 'status');
+            $attendance = [
+                'classes' => $classes,
+                'registers' => (clone $sessions)->distinct()->count('school_class_id'),
+                'marked' => (int) $marks->sum(),
+                'present' => (int) (($marks[AttendanceStatus::Present->value] ?? 0) + ($marks[AttendanceStatus::Late->value] ?? 0)),
+                'absent' => (int) ($marks[AttendanceStatus::Absent->value] ?? 0),
+            ];
+        }
+
+        return [
+            'year' => $year ? ['name' => $year->name, 'startDate' => $year->start_date->toDateString(), 'endDate' => $year->end_date->toDateString()] : null,
+            'term' => $term ? [
+                'name' => $term->name,
+                'startDate' => $term->start_date->toDateString(),
+                'endDate' => $term->end_date->toDateString(),
+                'daysLeft' => $term->end_date->isBefore($today) ? 0 : (int) $today->diffInDays($term->end_date),
+            ] : null,
+            'attendance' => $attendance,
+            'upcoming' => $user->hasPermissionTo(Permission::CalendarView->value) ? $feed->upcoming(30, 6) : null,
+            'can' => [
+                'manageYears' => $user->hasPermissionTo(Permission::SchoolSettingsManage->value),
+                'takeAttendance' => $user->hasPermissionTo(Permission::AttendanceRecord->value),
+                'calendar' => $user->hasPermissionTo(Permission::CalendarView->value),
+            ],
+        ];
     }
 }
