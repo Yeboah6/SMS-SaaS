@@ -13,3 +13,5 @@ Schedule::command('subscriptions:process')->hourly()->withoutOverlapping(60)->on
 Schedule::command('subscriptions:allocate-sms')->dailyAt('01:30')->withoutOverlapping(60)->onOneServer();
 Schedule::command('payments:process')->everyFifteenMinutes()->withoutOverlapping(30)->onOneServer();
 Schedule::command('onboarding:process')->dailyAt('08:00')->withoutOverlapping(60)->onOneServer();
+// Phase 11: re-verify open online school-fee checkouts (school money, kept apart from the SaaS payments above).
+Schedule::command('school-fees:process')->everyFifteenMinutes()->withoutOverlapping(30)->onOneServer();

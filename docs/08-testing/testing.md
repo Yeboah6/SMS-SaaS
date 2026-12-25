@@ -182,3 +182,64 @@ Helpers in `tests/Helpers/Academics.php`:
 
 Phase 10 also updated earlier tests. The schema test expects the Phase 10 tables and columns. `tests/Pest.php` loads
 the new helpers.
+
+## Phase 11 finance and inventory tests (Pest, `tests/Feature/Finance`, `tests/Feature/Inventory`)
+
+Helpers in `tests/Helpers/Finance.php`:
+
+| Helper | What it sets up |
+|---|---|
+| `financeSchools()` | The Phase 9 `peopleSchools()` pair on 15 January 2027 with three terms each; a Proprietor for each school; Basic 1 (streams A and B) and Basic 2 at Bright Future; four enrolled students (Ama and Kofi in Basic 1 A and B, Yaw in Basic 2, Esi at Royal); a Tuition fee category in each school |
+| `feeCategory()`, `feeStructure()` | A fee category; a fee structure (default: mandatory, every term, 500.00, all classes, due in 14 days), activated unless asked for a draft |
+| `billTerm()`, `invoiceOf()` | Invoice generation for a term; a student's latest invoice |
+| `paymentMethod()`, `payFees()` | A payment method of a type; a counter payment through `FeePaymentService` |
+| `financePolicy()` | Changes the finance policy (credit sales, default due days) |
+| `inventoryItem()`, `receiveStock()`, `stockOf()` | An item; a purchase created and received; the quantity on hand |
+
+| Test file | What it covers |
+|---|---|
+| `FeeSetupAndInvoicingTest` | Category names and codes unique per school; structure validation; overlapping mandatory fees refused at activation; billing by class, stream or student, once per fee and period; optional fees only for assigned students; the billing-key unique index refusing a duplicate even when two runs race; cancellation with a reason and re-billing; additional invoices; overdue status; billed structures locked |
+| `FeePaymentsTest` | Part and full payment; oldest-due-first and chosen allocation; overpayment, over-allocation and duplicate allocation refused; HTTP validation and unique transaction references; reversal with a reason; partial and full refunds; the account summary, the statement and the invoices agreeing after payments, a refund and a reversal; pages and receipt and statement PDFs; no route edits or deletes a payment; the account kept after a student leaves or changes class |
+| `ReductionsTest` | Discounts applied only after someone else approves; an approver's own request left pending until another approver decides (Phase 11.1); class discounts; reductions capped so no line goes below zero; a fixed discount used once per invoice; scholarships per student and period with approval and revocation; rejection needs a note; discounts hidden from roles without the permission |
+| `OnlineFeePaymentsTest` | Provider faked with `Http::fake`. Online payment offered only with a linked subaccount; the initialize call carries the subaccount, reference, amount and `school_fee` purpose; two webhooks, the return page and `school-fees:process` record one payment and one webhook event; SaaS payments, invoices, SMS wallet transactions and the subscription period unchanged; a browser `?status=success` ignored; an amount mismatch held for review; online payments refunded, not reversed; another school gets 404 |
+| `ExpensesAndReportsTest` | Expenses approved by someone else, locked once approved, voided with a reason, audited; filters; documents stored privately and downloaded only by finance staff; report figures (collection rate, outstanding, class summary, payment history, income and expenditure, daily collection) checked against hand-worked numbers; the dashboard from real records with no SaaS revenue; every report page |
+| `FinanceAuthorizationTest` | Role defaults (School Administrator `finance.view` only; teachers none); HTTP enforcement per role; service-level checks; another school's records 404 for every kind of record; a browser `school_id` ignored; audit entries with the actor and no secrets |
+| `InventoryTest` | Default categories; SKU unique per school; no direct quantity edits; stock only on receipt, at weighted average cost (100 at 3.00 + 50 at 3.60 = 3.2000, value 480.00); draft cancellation; a received purchase recorded as an expense; adjustments with permission, direction, reason, before and after, audit, and no edit or delete route; a sale invoicing the account and receipting the payment; overselling refused; credit only when allowed; voiding; row locks (`FOR UPDATE` seen in the query log) and the unsigned column refusing negative stock; reports; pages; another school's records 404 |
+
+Phase 11 also updated three earlier tests, each for a reason set out in a comment:
+
+- `tests/Feature/Schema/MigrationsTest.php` expects the 25 Phase 11 tables. `fee_invoices`, `fee_payments` and
+  `expenses` came off the "future-phase tables" list because this phase builds them. In their place the test now refuses
+  the designed names the phase replaced (`payment_allocations`, `payment_receipts`, `books`, `book_stock` and others),
+  so no competing table can appear. The no-library test checks five more library table names.
+- `tests/Feature/Subscriptions/SubscriptionSecurityTest.php` pins every route whose URI mentions payments and asks for
+  new ones to be reviewed and added. The 13 school-fee payment routes were reviewed and added. None of them confirms a
+  SaaS payment or touches a subscription.
+- `tests/Feature/Access/RoleAssignmentPolicyTest.php`: the School Administrator can no longer give out the Inventory
+  Officer role, whose new `inventory.*` permissions it does not hold. The test now also asserts that Inventory Officer
+  and Accountant are not assignable by the administrator.
+
+`tests/Pest.php` loads the new helpers and refreshes the database for the two new folders.
+
+### Phase 11.1 (independent approval, provider refunds)
+
+The helper `onlineFeePayment()` records an online fee payment exactly as a verified checkout does. The provider
+verification itself is tested in `OnlineFeePaymentsTest`.
+
+| Test file | What it covers |
+|---|---|
+| `IndependentApprovalTest` (new) | Nothing approved when recorded, by any role. The requester cannot approve or reject their own discount, award or expense, over HTTP or through the services, as Proprietor or as Headteacher; a different approver can. A request stays pending when its requester is the only approver. Anyone who changed a pending request cannot decide on it. Holders without the approval permission are refused (403), and another school's users get 404. Decided requests stay decided. The audit entries name the requester, approver, decision, time, note and reason. A scholarship's cover is fixed while awards are open |
+| `ProviderRefundTest` (new) | A provider refund is recorded as awaiting the provider and changes no balance. The provider channel is for online payments only. Awaiting refunds are held against the payment, and a cash refund of an online payment completes at once. Confirmation needs `finance.payments.refund`, the payment's own school and URL, a valid provider reference and a valid completion date. A confirmation completes the refund exactly once (a duplicate confirmation, a reused reference or cancelling a completed refund is refused). Cancellation. Reports, the dashboard and the statement count only completed refunds before and after confirmation. Allocations, payment totals, summary, statement and invoices agree throughout |
+| `OnlineFeePaymentsTest` (one test added) | End to end: a webhook-verified payment, a provider refund recorded with no provider call, confirmed with a reference; no SaaS payment, invoice, refund, wallet or subscription record changes |
+| `InventoryTest` (one test added) | A received purchase's spending counted once, through its expense, only after approval. The linked expense keeps the purchase amount. The database refuses one expense on two purchases |
+
+Phase 11.1 changed Phase 11 tests that described the removed behaviour. Each change is commented in the test:
+
+- `ReductionsTest`: an approver's own discount stays pending until the Headteacher approves it. Discounts recorded by
+  the Proprietor are approved by the Headteacher before billing.
+- `ExpensesAndReportsTest`: the Proprietor's expenses are approved by the Headteacher (helper `approvedExpense()`)
+  before they count.
+- `InventoryTest`: a purchase's expense is pending after receipt, recorded by the receiver.
+
+It also added the two reviewed refund routes (`refunds/{refund}/confirm` and `/cancel`) to the pinned list in
+`SubscriptionSecurityTest`, with a comment.

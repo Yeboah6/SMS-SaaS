@@ -55,6 +55,8 @@ All runs are in parallel (`php artisan test --parallel --processes=4`) against `
 | Phase 10, affected files after the temporary fix | 199 | 199 | 0 |
 | Phase 10.1, focused: `tests/Feature/Access`, `tests/Feature/Academics`, `StaffAndIdentityTest`, `PlatformSecurityTest`, `SubscriptionSecurityTest` | 212 | 210, then 212 | 2, then 0 |
 | Phase 10.1, full suite (4 processes, 5,156 assertions) | 644 | 644 | 0 (no failures, no errors) |
+| Phase 11, full suite (4 processes, 6,255 assertions, 5 h 44 min; see [Phase 11 testing](../14-finance-and-inventory/testing.md#results)) | 697 | 697 | 0 (no failures, no errors) |
+| Phase 11.1, full suite (4 processes, 6,679 assertions, 6 h 20 min; see [Phase 11.1 testing](../14-finance-and-inventory/testing.md#phase-111-independent-approval-and-provider-refunds)) | 715 | 715 | 0 (no failures, no errors) |
 
 **The Phase 10 failures.** All 20 had one cause. Teacher roles gained `marks.enter` and `report_cards.remark`, but the
 School Administrator did not. The Phase 4 checks refuse to let anyone invite to, or change the membership of, a role

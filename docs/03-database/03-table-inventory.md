@@ -94,21 +94,30 @@ Implemented in Phase 10 (see [docs/13-academic-management](../13-academic-manage
 
 ## 5.8 School financial management
 
+Implemented in Phase 11 (see [docs/14-finance-and-inventory](../14-finance-and-inventory/database.md)). These are the
+school's own money records. They are separate from the Phase 7 SaaS billing tables (§5.14) and never change them.
+
 | Table | Own. | Purpose | Soft delete | Status |
 |---|---|---|---|---|
-| `fee_categories` | S | Types of fee (tuition, PTA, boarding). | no | Designed |
-| `fee_structures` | S | Amount of a fee for a class level in a term. | no | Designed |
-| `student_fee_assignments` | S | Fee structures applied to a student. | no | Designed |
-| `fee_invoices` | S | Invoice issued by the school to a student or parent (not a SaaS invoice). | no | Designed |
-| `fee_invoice_items` | S | Lines of a school fee invoice. | no | Designed |
-| `fee_payments` | S | Money received by the school (not a SaaS payment). | no | Designed |
-| `payment_allocations` | S | Splits a fee payment across invoices. | no | Designed |
-| `payment_receipts` | S | Receipt issued for a fee payment. | no | Designed |
-| `discounts` | S | Discount definitions. | no | Designed |
-| `scholarships` | S | Scholarship definitions. | no | Designed |
-| `student_scholarships` | S | Scholarship awarded to a student. | no | Designed |
-| `expense_categories` | S | Categories of school expenditure. | no | Designed |
-| `expenses` | S | Money spent by the school. | no | Designed |
+| `school_payment_methods` | S | How a school receives and pays out money (cash, mobile money, bank transfer, cheque, online, other), with the school's own labels (added to the inventory). | no | Implemented (Phase 11) |
+| `fee_categories` | S | Types of fee (tuition, PTA, boarding). | no | Implemented (Phase 11) |
+| `fee_structures` | S | Amount of a fee for an academic year, termly or annual, mandatory or optional, one-time or recurring, with its due days. | no | Implemented (Phase 11) |
+| `fee_structure_classes` | S | Classes a fee structure applies to (added to the inventory). | no | Implemented (Phase 11) |
+| `student_fee_assignments` | S | Optional fee structures taken by a student. | no | Implemented (Phase 11) |
+| `fee_invoices` | S | Invoice issued by the school to a student (not a SaaS invoice): fees, authorised additional charges or an inventory sale. | no | Implemented (Phase 11) |
+| `fee_invoice_items` | S | Lines of a school fee invoice; discounts and scholarships are negative lines; a billing key prevents billing the same fee twice for a period. | no | Implemented (Phase 11) |
+| `fee_payments` | S | Money received by the school (not a SaaS payment), with its receipt number. | no | Implemented (Phase 11) |
+| `fee_payment_allocations` | S | Splits a fee payment across invoices (renamed from `payment_allocations`). | no | Implemented (Phase 11) |
+| `payment_receipts` | S | Receipt issued for a fee payment. | no | Not built: the receipt number is on `fee_payments`; the receipt is generated from it |
+| `fee_refunds` | S | Money paid back against a fee payment (added to the inventory). Since Phase 11.1, a refund through the payment provider awaits confirmation with the provider's reference before it counts. | no | Implemented (Phase 11, 11.1) |
+| `fee_checkouts` | S | Online school-fee checkouts with a provider, verified server-side (added to the inventory). | no | Implemented (Phase 11) |
+| `discounts` | S | Discount definitions: fixed or percentage, for a student or a class, with approval. | no | Implemented (Phase 11) |
+| `scholarships` | S | Scholarship definitions. | no | Implemented (Phase 11) |
+| `student_scholarships` | S | Scholarship awarded to a student for a year or term, with approval. | no | Implemented (Phase 11) |
+| `suppliers` | S | Payees and vendors, shared by expenses and inventory purchases (added to the inventory). | no | Implemented (Phase 11) |
+| `expense_categories` | S | Categories of school expenditure. | no | Implemented (Phase 11) |
+| `expenses` | S | Money spent by the school, with approval. | no | Implemented (Phase 11) |
+| `finance_attachments` | S | Supporting documents of expenses and stock purchases (added to the inventory). | no | Implemented (Phase 11) |
 
 ## 5.9 Examinations and results
 
@@ -141,16 +150,20 @@ Implemented in Phase 10 (see [docs/13-academic-management](../13-academic-manage
 
 ## 5.11 Book inventory (no library management)
 
+Implemented in Phase 11 as a store of books and supplies the school buys and sells (see
+[docs/14-finance-and-inventory](../14-finance-and-inventory/database.md)). There is no lending, no borrowing and no
+library catalogue.
+
 | Table | Own. | Purpose | Soft delete | Status |
 |---|---|---|---|---|
-| `book_categories` | S | Categories of books and supplies sold. | no | Designed |
-| `books` | S | Books and supplies the school sells. | yes | Designed |
-| `book_stock` | S | Current stock level per book. | no | Designed |
-| `book_stock_movements` | S | Append-only ledger of stock changes. | no | Designed |
-| `book_purchases` | S | Purchases of stock from suppliers. | no | Designed |
-| `book_purchase_items` | S | Lines of a stock purchase. | no | Designed |
-| `book_sales` | S | Sales of books or supplies to a student or parent. | no | Designed |
-| `book_sale_items` | S | Lines of a book sale. | no | Designed |
+| `inventory_categories` | S | Categories of books and supplies (renamed from `book_categories`). | no | Implemented (Phase 11) |
+| `inventory_items` | S | Books and supplies with SKU, prices, stock on hand, minimum stock and weighted average cost (renamed from `books`). | no | Implemented (Phase 11) |
+| `book_stock` | S | Current stock level per book. | no | Not built: the quantity on hand is on `inventory_items`, changed only with a movement |
+| `inventory_stock_movements` | S | Append-only ledger of stock changes with quantities before and after (renamed from `book_stock_movements`). | no | Implemented (Phase 11) |
+| `inventory_purchases` | S | Purchases of stock from suppliers (renamed from `book_purchases`). | no | Implemented (Phase 11) |
+| `inventory_purchase_items` | S | Lines of a stock purchase (renamed from `book_purchase_items`). | no | Implemented (Phase 11) |
+| `inventory_sales` | S | Sales of books or supplies to a student (renamed from `book_sales`). | no | Implemented (Phase 11) |
+| `inventory_sale_items` | S | Lines of a sale, with the cost of each unit at the time (renamed from `book_sale_items`). | no | Implemented (Phase 11) |
 
 ## 5.12 Communications
 

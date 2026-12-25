@@ -72,16 +72,38 @@ it('exposes no route that can confirm a payment or activate a subscription', fun
     // Phase 6 had no payment routes at all. Phase 7 added exactly these, all of which go through provider verification
     // (or only read, refund or re-queue); none sets a payment or billing action as paid. Any new route matching the
     // pattern must be reviewed and added here deliberately.
+    // Phase 11, reviewed: the school/finance routes are the school's own fee payments (fee_payments, fee_checkouts),
+    // never SaaS payments, billing actions or subscriptions. A counter payment records money the school received in
+    // person (the online method cannot be chosen); an online checkout is only started here and is confirmed solely by
+    // provider verification (return, refresh, webhook); reverse and refund only take money off.
+    // Phase 11.1, reviewed: refunds/{refund}/confirm records that the provider returned the money of a school-fee refund
+    // (it takes money off a fee payment, never marks anything paid), and refunds/{refund}/cancel withdraws a refund that
+    // was never made. Neither touches SaaS payments, refunds or subscriptions.
     expect($routes->filter(fn ($r) => preg_match('/payment|paid|webhook|billing-action/i', $r->uri()))->map(fn ($r) => implode('|', $r->methods()).' '.$r->uri())->sort()->values()->all())->toBe([
         'GET|HEAD platform/billing/payments',
         'GET|HEAD platform/billing/payments/{payment}',
         'GET|HEAD school/billing/payments/{payment}',
         'GET|HEAD school/billing/payments/{payment}/return',
+        'GET|HEAD school/finance/online-payments',
+        'GET|HEAD school/finance/online-payments/create',
+        'GET|HEAD school/finance/online-payments/{checkout}',
+        'GET|HEAD school/finance/online-payments/{checkout}/return',
+        'GET|HEAD school/finance/payments',
+        'GET|HEAD school/finance/payments/create',
+        'GET|HEAD school/finance/payments/{payment}',
+        'GET|HEAD school/finance/payments/{payment}/receipt',
         'POST platform/billing/payments/{payment}/refunds',
         'POST platform/billing/payments/{payment}/resolve',
         'POST platform/billing/payments/{payment}/verify',
         'POST platform/billing/webhook-events/{event}/retry',
         'POST school/billing/payments/{payment}/refresh',
+        'POST school/finance/online-payments',
+        'POST school/finance/online-payments/{checkout}/refresh',
+        'POST school/finance/payments',
+        'POST school/finance/payments/{payment}/refunds',
+        'POST school/finance/payments/{payment}/refunds/{refund}/cancel',
+        'POST school/finance/payments/{payment}/refunds/{refund}/confirm',
+        'POST school/finance/payments/{payment}/reverse',
         'POST webhooks/payments/{provider}',
     ])
         ->and($routes->filter(fn ($r) => str_contains((string) $r->getActionName(), 'PaymentOutcome'))->count())->toBe(0);

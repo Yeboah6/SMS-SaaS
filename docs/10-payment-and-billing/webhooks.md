@@ -47,3 +47,23 @@ deliveries. Missed deliveries are covered by `payments:process`, which re-verifi
 
 In production run a queue worker (`php artisan queue:work`) so webhooks are processed promptly. With
 `QUEUE_CONNECTION=sync` (tests) processing runs inside the request.
+
+## School-fee checkouts (Phase 11)
+
+School-fee checkouts use the same endpoint (`/webhooks/payments/{provider}`), the same signature check and the same
+`payment_webhook_events` de-duplication. Only the matching step differs: when a charge event matches no SaaS
+`payment_attempts` row and its reference starts with `FEE-`, `WebhookProcessingService::schoolFeeCheckout()` looks up
+the `fee_checkouts` row for that provider and reference, switches to that school's context (`SchoolContext::runAs`)
+and calls `FeeCheckoutService::verify()`. That service asks the provider for the transaction again; the webhook body
+is never trusted for the amount or status.
+
+- The checkout row is locked (`lockForUpdate`) and a checkout that already has a payment is left alone, so a repeated
+  webhook, the return page and the scheduled check together record **one** payment.
+- A paid amount or currency that differs from the checkout, a transaction carrying another reference, or balances
+  that changed since the checkout started put the checkout in **review** (audited, no payment recorded).
+- `php artisan school-fees:process` (scheduled every 15 minutes in `routes/console.php`) re-verifies checkouts that are
+  still open after 10 minutes, at most once every 30 minutes each, in case a webhook never arrives.
+- Nothing on this path touches `payment_attempts`, `payments`, `invoices`, `receipts`, subscriptions or SMS wallets.
+
+Like the SaaS path, this is tested with faked provider APIs only. No real webhook has been delivered.
+

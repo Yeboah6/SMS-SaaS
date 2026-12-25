@@ -92,6 +92,34 @@ enum Permission: string
     case SubscriptionManage = 'subscription.manage';
     // Paying the school's own invoices through provider-hosted checkout (Phase 7).
     case SubscriptionPay = 'subscription.pay';
+    // School: financial management (Phase 11). finance.view opens the finance dashboard; finance.manage covers the
+    // finance settings (payment methods, credit sales, online collection). Neither grants any of the actions below.
+    case FinanceFeeCategoriesView = 'finance.fee_categories.view';
+    case FinanceFeeCategoriesManage = 'finance.fee_categories.manage';
+    case FinanceFeeStructuresView = 'finance.fee_structures.view';
+    case FinanceFeeStructuresManage = 'finance.fee_structures.manage';
+    case FinanceInvoicesView = 'finance.invoices.view';
+    case FinanceInvoicesManage = 'finance.invoices.manage';
+    case FinancePaymentsView = 'finance.payments.view';
+    case FinancePaymentsRecord = 'finance.payments.record';
+    case FinancePaymentsReverse = 'finance.payments.reverse';
+    case FinancePaymentsRefund = 'finance.payments.refund';
+    case FinanceDiscountsManage = 'finance.discounts.manage';
+    case FinanceScholarshipsManage = 'finance.scholarships.manage';
+    /** Approve or reject discounts and scholarship awards requested by someone else. */
+    case FinanceDiscountsApprove = 'finance.discounts.approve';
+    case FinanceExpensesView = 'finance.expenses.view';
+    case FinanceExpensesManage = 'finance.expenses.manage';
+    case FinanceExpensesApprove = 'finance.expenses.approve';
+    case FinanceReportsView = 'finance.reports.view';
+    // School: inventory of books and supplies (Phase 11; not a library)
+    case InventoryView = 'inventory.view';
+    case InventoryManage = 'inventory.manage';
+    case InventoryPurchasesManage = 'inventory.purchases.manage';
+    case InventoryStockAdjust = 'inventory.stock.adjust';
+    case InventorySalesView = 'inventory.sales.view';
+    case InventorySalesManage = 'inventory.sales.manage';
+    case InventoryReportsView = 'inventory.reports.view';
 
     // Platform
     case PlatformDashboardView = 'platform.dashboard.view';

@@ -60,7 +60,7 @@ Schools can add custom roles. System roles cannot be renamed, edited or deleted 
 
 ## 5. Permissions
 
-The catalogue is the `Permission` enum (platform permissions added in Phase 5 are listed in [platform administration](../08-platform-administration/security.md)): 68 school permissions (`students.view`, `finance.manage`, `users.manage`, `roles.manage`, `marks.enter`, `portal.access`, …) and 22 `platform.*` permissions as of Phase 10.1. A permission is added only when a module needs it. School roles can only contain school permissions.
+The catalogue is the `Permission` enum (platform permissions added in Phase 5 are listed in [platform administration](../08-platform-administration/security.md)): 92 school permissions (`students.view`, `finance.manage`, `users.manage`, `roles.manage`, `marks.enter`, `portal.access`, …) and 22 `platform.*` permissions as of Phase 11. Phase 11 added 17 `finance.*` and 7 `inventory.*` permissions; see [finance and inventory permissions](../14-finance-and-inventory/security-and-permissions.md). A permission is added only when a module needs it. School roles can only contain school permissions.
 `portal.access` is a *baseline* permission: it does not count when comparing how privileged two roles are.
 `roles.assign_teaching` (Phase 10.1) lets its holder give out the system teaching roles without holding their academic permissions (§6).
 The default role-to-permission mapping is in `SchoolRole::permissions()` and `PlatformRole::permissions()`; it is not "every role gets everything". Direct (per-user) permissions are not used and there is no code path to grant them.
@@ -113,6 +113,12 @@ but not a Proprietor, Headteacher, Assistant Headteacher, Examination Officer, A
 
 `School Administrator` holds `roles.assign_teaching`; Proprietor and Headteacher hold every school permission. The Access
 page and the staff page offer only the roles the signed-in user may give out, and the services check again.
+
+**Phase 11.** The Inventory Officer gained the `inventory.*` permissions, which the School Administrator does not hold.
+Under the default rule the administrator can therefore no longer give out the Inventory Officer role, or manage members
+who hold it; the Proprietor and Headteacher can. The Accountant and Bursar were already out of the administrator's reach
+(`finance.manage`, `subscription.pay`) and gained more finance permissions. No exception was added, and the
+administrator was not given inventory or finance permissions to keep the old behaviour (it holds `finance.view` only).
 
 **Known limit.** Someone who may invite teachers can invite a second address they control and assign that account to
 classes. That account still has only a teacher's scoped permissions, and the invitation, the role and the teaching

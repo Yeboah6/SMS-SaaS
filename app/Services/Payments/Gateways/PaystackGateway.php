@@ -61,7 +61,7 @@ class PaystackGateway extends AbstractGateway
             'callback_url' => $request->callbackUrl,
             'channels' => array_values(array_map(fn (string $m) => self::CHANNELS[$m], array_intersect($methods, array_keys(self::CHANNELS)))),
             'metadata' => [...$request->metadata, 'cancel_action' => $request->callbackUrl],
-        ]));
+        ] + ($request->subaccount !== null ? ['subaccount' => $request->subaccount] : [])));
 
         $url = $response->json('data.authorization_url');
 

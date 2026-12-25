@@ -59,7 +59,7 @@ class FlutterwaveGateway extends AbstractGateway
             'customer' => ['email' => $request->email, 'name' => $request->customerName],
             'meta' => $request->metadata,
             'customizations' => ['title' => mb_substr((string) config('payments.issuer.name'), 0, 60), 'description' => mb_substr($request->description, 0, 100)],
-        ]));
+        ] + ($request->subaccount !== null ? ['subaccounts' => [['id' => $request->subaccount]]] : [])));
 
         $url = $response->json('data.link');
 

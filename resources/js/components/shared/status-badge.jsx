@@ -94,6 +94,16 @@ const variants = {
     academic_date: 'default',
     examination: 'default',
     meeting: 'default',
+    // Financial management and inventory (Phase 11)
+    partially_paid: 'warning',
+    confirmed: 'success',
+    awaiting_provider: 'warning',
+    approved: 'success',
+    void: 'muted',
+    voided: 'muted',
+    in_stock: 'success',
+    low_stock: 'warning',
+    out_of_stock: 'danger',
 };
 
 /** Coloured pill for any lifecycle or priority value. */

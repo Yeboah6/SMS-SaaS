@@ -35,7 +35,7 @@ Only the academic permissions are shown. Changes from Phase 9 are additions; not
 | Teacher, Class Teacher | examinations view, marks enter, results view, report card remarks, timetable view, calendar view, attendance view and record |
 | Subject Teacher | as Teacher, without attendance record |
 | Accountant, Bursar | calendar view, reports view |
-| Admissions Officer, Inventory Officer | calendar view |
+| Admissions Officer, Inventory Officer | calendar view (Phase 11 gave the Inventory Officer the `inventory.*` permissions, see [finance and inventory permissions](../14-finance-and-inventory/security-and-permissions.md)) |
 | Non-teaching Staff, Parent, Student | none |
 
 ## Staff administration and academic work (Phase 10.1)

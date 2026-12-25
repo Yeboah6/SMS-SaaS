@@ -4,9 +4,12 @@ namespace App\Services\Payments;
 
 use App\Enums\Payments\WebhookEventStatus;
 use App\Jobs\Payments\ProcessPaymentWebhook;
+use App\Models\Finance\FeeCheckout;
 use App\Models\Payments\PaymentAttempt;
 use App\Models\Payments\PaymentWebhookEvent;
 use App\Models\Payments\Refund;
+use App\Models\Platform\School;
+use App\Services\Finance\FeeCheckoutService;
 use App\Services\Payments\Gateways\WebhookNotification;
 use App\Services\Tenancy\SchoolContext;
 use Illuminate\Database\UniqueConstraintViolationException;
@@ -134,6 +137,10 @@ class WebhookProcessingService
             $attempt = PaymentAttempt::query()->withoutSchoolScope()->where('provider', $event->provider)->where('provider_transaction_id', $event->provider_transaction_id)->first();
         }
 
+        if ($attempt === null && $this->schoolFeeCheckout($event)) {
+            return WebhookEventStatus::Processed;
+        }
+
         if ($attempt === null) {
             Log::warning('payments.webhook_unmatched', ['provider' => $event->provider, 'reference' => $event->reference]);
 
@@ -148,6 +155,37 @@ class WebhookProcessingService
         $this->verification->verifyAttempt($attempt, 'webhook');
 
         return WebhookEventStatus::Processed;
+    }
+
+    /**
+     * School-fee checkouts (Phase 11) share the provider accounts and this endpoint, but never the SaaS payment
+     * records: the event is matched to a fee checkout by its FEE- reference and re-verified with the provider inside
+     * that school's own context. Nothing here reaches the subscription engine.
+     */
+    private function schoolFeeCheckout(PaymentWebhookEvent $event): bool
+    {
+        if ($event->reference === null || ! str_starts_with($event->reference, 'FEE-')) {
+            return false;
+        }
+
+        $checkout = FeeCheckout::query()->withoutSchoolScope()->where('provider', $event->provider)->where('reference', $event->reference)->first();
+        $school = $checkout !== null ? School::query()->find($checkout->school_id) : null;
+
+        if ($checkout === null || $school === null) {
+            return false;
+        }
+
+        $this->context->runAs($school, function () use ($checkout, $event): void {
+            $checkout = FeeCheckout::query()->whereKey($checkout->getKey())->firstOrFail();
+
+            if ($checkout->provider_transaction_id === null && $event->provider_transaction_id !== null) {
+                $checkout->forceFill(['provider_transaction_id' => $event->provider_transaction_id])->save();
+            }
+
+            app(FeeCheckoutService::class)->verify($checkout, 'webhook');
+        });
+
+        return true;
     }
 
     private function refund(PaymentWebhookEvent $event): WebhookEventStatus

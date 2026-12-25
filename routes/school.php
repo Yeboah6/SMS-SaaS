@@ -20,6 +20,25 @@ use App\Http\Controllers\School\Examinations\ExaminationTypeController;
 use App\Http\Controllers\School\Examinations\MarksController;
 use App\Http\Controllers\School\Examinations\ReportCardController;
 use App\Http\Controllers\School\Examinations\ResultController;
+use App\Http\Controllers\School\Finance\DiscountController;
+use App\Http\Controllers\School\Finance\ExpenseController;
+use App\Http\Controllers\School\Finance\FeeCategoryController;
+use App\Http\Controllers\School\Finance\FeeCheckoutController;
+use App\Http\Controllers\School\Finance\FeeInvoiceController;
+use App\Http\Controllers\School\Finance\FeePaymentController;
+use App\Http\Controllers\School\Finance\FeeStructureController;
+use App\Http\Controllers\School\Finance\FinanceDashboardController;
+use App\Http\Controllers\School\Finance\FinanceReportController;
+use App\Http\Controllers\School\Finance\FinanceSettingsController;
+use App\Http\Controllers\School\Finance\ScholarshipController;
+use App\Http\Controllers\School\Finance\StudentAccountController;
+use App\Http\Controllers\School\Finance\StudentLookupController;
+use App\Http\Controllers\School\Finance\SupplierController;
+use App\Http\Controllers\School\Inventory\InventoryItemController;
+use App\Http\Controllers\School\Inventory\InventoryReportController;
+use App\Http\Controllers\School\Inventory\PurchaseController;
+use App\Http\Controllers\School\Inventory\SaleController;
+use App\Http\Controllers\School\Inventory\StockMovementController;
 use App\Http\Controllers\School\InvitationController;
 use App\Http\Controllers\School\MemberController;
 use App\Http\Controllers\School\OnboardingController;
@@ -352,3 +371,237 @@ Route::middleware('can:students.promote')->prefix('promotions')->name('promotion
 });
 
 Route::get('/academic-reports', AcademicReportController::class)->middleware('can:reports.view')->name('academic-reports');
+
+// Financial management (Phase 11): the school's own fees, payments and expenses. Completely separate from the
+// platform's SaaS billing above: nothing here touches subscriptions, platform invoices or SMS wallets. Every route
+// is checked again by the services; ids in URLs are public ids resolved through school-scoped models.
+Route::prefix('finance')->name('finance.')->group(function () {
+    Route::get('/', FinanceDashboardController::class)->middleware('can:finance.view')->name('dashboard');
+    Route::get('/students/lookup', StudentLookupController::class)->middleware('throttle:120,1')->name('students.lookup');
+
+    Route::get('/fee-categories', [FeeCategoryController::class, 'index'])->middleware('can:finance.fee_categories.view')->name('fee-categories.index');
+    Route::middleware('can:finance.fee_categories.manage')->group(function () {
+        Route::post('/fee-categories', [FeeCategoryController::class, 'store'])->name('fee-categories.store');
+        Route::put('/fee-categories/{category}', [FeeCategoryController::class, 'update'])->whereNumber('category')->name('fee-categories.update');
+    });
+
+    Route::prefix('fee-structures')->name('fee-structures.')->group(function () {
+        Route::middleware('can:finance.fee_structures.manage')->group(function () {
+            Route::get('/create', [FeeStructureController::class, 'create'])->name('create');
+            Route::post('/', [FeeStructureController::class, 'store'])->name('store');
+            Route::get('/{structure}/edit', [FeeStructureController::class, 'edit'])->name('edit');
+            Route::put('/{structure}', [FeeStructureController::class, 'update'])->name('update');
+            Route::delete('/{structure}', [FeeStructureController::class, 'destroy'])->name('destroy');
+            Route::post('/{structure}/activate', [FeeStructureController::class, 'activate'])->name('activate');
+            Route::post('/{structure}/deactivate', [FeeStructureController::class, 'deactivate'])->name('deactivate');
+            Route::post('/{structure}/assignments', [FeeStructureController::class, 'assign'])->name('assignments.store');
+            Route::delete('/{structure}/assignments/{student}', [FeeStructureController::class, 'unassign'])->name('assignments.destroy');
+        });
+        Route::middleware('can:finance.fee_structures.view')->group(function () {
+            Route::get('/', [FeeStructureController::class, 'index'])->name('index');
+            Route::get('/{structure}', [FeeStructureController::class, 'show'])->name('show');
+        });
+    });
+
+    Route::prefix('invoices')->name('invoices.')->group(function () {
+        Route::middleware('can:finance.invoices.manage')->group(function () {
+            Route::get('/create', [FeeInvoiceController::class, 'create'])->name('create');
+            Route::post('/', [FeeInvoiceController::class, 'store'])->name('store');
+            Route::get('/generate', [FeeInvoiceController::class, 'generate'])->name('generate');
+            Route::post('/generate', [FeeInvoiceController::class, 'storeGenerated'])->middleware('throttle:10,1')->name('generate.store');
+            Route::get('/{invoice}/edit', [FeeInvoiceController::class, 'edit'])->name('edit');
+            Route::put('/{invoice}', [FeeInvoiceController::class, 'update'])->name('update');
+            Route::post('/{invoice}/cancel', [FeeInvoiceController::class, 'cancel'])->name('cancel');
+        });
+        Route::middleware('can:finance.invoices.view')->group(function () {
+            Route::get('/', [FeeInvoiceController::class, 'index'])->name('index');
+            Route::get('/{invoice}', [FeeInvoiceController::class, 'show'])->name('show');
+            Route::get('/{invoice}/pdf', [FeeInvoiceController::class, 'pdf'])->middleware('throttle:30,1')->name('pdf');
+        });
+    });
+
+    Route::prefix('payments')->name('payments.')->group(function () {
+        Route::middleware('can:finance.payments.record')->group(function () {
+            Route::get('/create', [FeePaymentController::class, 'create'])->name('create');
+            Route::post('/', [FeePaymentController::class, 'store'])->middleware('throttle:60,1')->name('store');
+        });
+        Route::post('/{payment}/reverse', [FeePaymentController::class, 'reverse'])->middleware('can:finance.payments.reverse')->name('reverse');
+        Route::post('/{payment}/refunds', [FeePaymentController::class, 'refund'])->middleware('can:finance.payments.refund')->name('refunds.store');
+        // Phase 11.1: a refund through the payment provider is completed only when confirmed with the provider's reference.
+        Route::post('/{payment}/refunds/{refund}/confirm', [FeePaymentController::class, 'confirmRefund'])->middleware(['can:finance.payments.refund', 'throttle:30,1'])->name('refunds.confirm');
+        Route::post('/{payment}/refunds/{refund}/cancel', [FeePaymentController::class, 'cancelRefund'])->middleware(['can:finance.payments.refund', 'throttle:30,1'])->name('refunds.cancel');
+        Route::middleware('can:finance.payments.view')->group(function () {
+            Route::get('/', [FeePaymentController::class, 'index'])->name('index');
+            Route::get('/{payment}', [FeePaymentController::class, 'show'])->name('show');
+            Route::get('/{payment}/receipt', [FeePaymentController::class, 'receipt'])->middleware('throttle:30,1')->name('receipt');
+        });
+    });
+
+    // Online fee payments: provider-hosted checkout settling to the school's own subaccount, verified server-side.
+    Route::prefix('online-payments')->name('online-payments.')->group(function () {
+        Route::middleware('can:finance.payments.record')->group(function () {
+            Route::get('/create', [FeeCheckoutController::class, 'create'])->name('create');
+            Route::post('/', [FeeCheckoutController::class, 'store'])->middleware('throttle:payment-checkout')->name('store');
+        });
+        Route::middleware('can:finance.payments.view')->group(function () {
+            Route::get('/', [FeeCheckoutController::class, 'index'])->name('index');
+            Route::get('/{checkout}', [FeeCheckoutController::class, 'show'])->name('show');
+            Route::get('/{checkout}/return', [FeeCheckoutController::class, 'return'])->middleware('throttle:30,1')->name('return');
+            Route::post('/{checkout}/refresh', [FeeCheckoutController::class, 'refresh'])->middleware('throttle:30,1')->name('refresh');
+        });
+    });
+
+    Route::middleware(['can:finance.invoices.view', 'can:finance.payments.view'])->prefix('accounts')->name('accounts.')->group(function () {
+        Route::get('/', [StudentAccountController::class, 'index'])->name('index');
+        Route::get('/{student}', [StudentAccountController::class, 'show'])->name('show');
+        Route::get('/{student}/statement', [StudentAccountController::class, 'statement'])->middleware('throttle:30,1')->name('statement');
+    });
+
+    // Discounts and scholarship awards: recorded by finance staff, decided by someone else holding discounts.approve.
+    Route::prefix('discounts')->name('discounts.')->group(function () {
+        Route::middleware('can:finance.discounts.manage')->group(function () {
+            Route::get('/create', [DiscountController::class, 'create'])->name('create');
+            Route::post('/', [DiscountController::class, 'store'])->name('store');
+            Route::get('/{discount}/edit', [DiscountController::class, 'edit'])->name('edit');
+            Route::put('/{discount}', [DiscountController::class, 'update'])->name('update');
+        });
+        Route::middleware('can:finance.discounts.approve')->group(function () {
+            Route::post('/{discount}/approve', [DiscountController::class, 'approve'])->name('approve');
+            Route::post('/{discount}/reject', [DiscountController::class, 'reject'])->name('reject');
+            Route::post('/{discount}/revoke', [DiscountController::class, 'revoke'])->name('revoke');
+        });
+        Route::get('/', [DiscountController::class, 'index'])->name('index');
+        Route::get('/{discount}', [DiscountController::class, 'show'])->name('show');
+    });
+
+    Route::prefix('scholarships')->name('scholarships.')->group(function () {
+        Route::middleware('can:finance.scholarships.manage')->group(function () {
+            Route::get('/create', [ScholarshipController::class, 'create'])->name('create');
+            Route::post('/', [ScholarshipController::class, 'store'])->name('store');
+            Route::get('/{scholarship}/edit', [ScholarshipController::class, 'edit'])->name('edit');
+            Route::put('/{scholarship}', [ScholarshipController::class, 'update'])->name('update');
+            Route::post('/{scholarship}/awards', [ScholarshipController::class, 'award'])->name('awards.store');
+        });
+        Route::middleware('can:finance.discounts.approve')->group(function () {
+            Route::post('/awards/{award}/approve', [ScholarshipController::class, 'approve'])->name('awards.approve');
+            Route::post('/awards/{award}/reject', [ScholarshipController::class, 'reject'])->name('awards.reject');
+            Route::post('/awards/{award}/revoke', [ScholarshipController::class, 'revoke'])->name('awards.revoke');
+        });
+        Route::get('/', [ScholarshipController::class, 'index'])->name('index');
+        Route::get('/{scholarship}', [ScholarshipController::class, 'show'])->name('show');
+    });
+
+    Route::prefix('expenses')->name('expenses.')->group(function () {
+        Route::middleware('can:finance.expenses.manage')->group(function () {
+            Route::get('/create', [ExpenseController::class, 'create'])->name('create');
+            Route::post('/', [ExpenseController::class, 'store'])->name('store');
+            Route::get('/{expense}/edit', [ExpenseController::class, 'edit'])->name('edit');
+            Route::put('/{expense}', [ExpenseController::class, 'update'])->name('update');
+            Route::post('/{expense}/attachments', [ExpenseController::class, 'attach'])->middleware('throttle:30,1')->name('attachments.store');
+        });
+        Route::middleware('can:finance.expenses.approve')->group(function () {
+            Route::post('/{expense}/approve', [ExpenseController::class, 'approve'])->name('approve');
+            Route::post('/{expense}/reject', [ExpenseController::class, 'reject'])->name('reject');
+            Route::post('/{expense}/void', [ExpenseController::class, 'void'])->name('void');
+        });
+        Route::middleware('can:finance.expenses.view')->group(function () {
+            Route::get('/', [ExpenseController::class, 'index'])->name('index');
+            Route::get('/{expense}', [ExpenseController::class, 'show'])->name('show');
+        });
+    });
+
+    Route::get('/expense-categories', [ExpenseController::class, 'categories'])->middleware('can:finance.expenses.view')->name('expense-categories.index');
+    Route::middleware('can:finance.expenses.manage')->group(function () {
+        Route::post('/expense-categories', [ExpenseController::class, 'storeCategory'])->name('expense-categories.store');
+        Route::put('/expense-categories/{category}', [ExpenseController::class, 'updateCategory'])->whereNumber('category')->name('expense-categories.update');
+    });
+
+    // Supporting documents of expenses and purchases: who may download depends on the record they belong to.
+    Route::get('/attachments/{attachment}', [ExpenseController::class, 'download'])->middleware('throttle:60,1')->name('attachments.show');
+
+    Route::middleware('can:finance.reports.view')->group(function () {
+        Route::get('/reports', [FinanceReportController::class, 'index'])->name('reports.index');
+        Route::get('/reports/{report}', [FinanceReportController::class, 'show'])->name('reports.show');
+    });
+
+    Route::middleware('can:finance.manage')->prefix('settings')->name('settings.')->group(function () {
+        Route::get('/', [FinanceSettingsController::class, 'index'])->name('index');
+        Route::put('/policy', [FinanceSettingsController::class, 'updatePolicy'])->name('policy');
+        Route::post('/methods', [FinanceSettingsController::class, 'storeMethod'])->name('methods.store');
+        Route::put('/methods/{method}', [FinanceSettingsController::class, 'updateMethod'])->whereNumber('method')->name('methods.update');
+    });
+});
+
+// Suppliers, shared by inventory purchases and expenses (the controller checks inventory or expense permissions).
+Route::prefix('suppliers')->name('suppliers.')->group(function () {
+    Route::get('/', [SupplierController::class, 'index'])->name('index');
+    Route::get('/create', [SupplierController::class, 'create'])->name('create');
+    Route::post('/', [SupplierController::class, 'store'])->name('store');
+    Route::get('/{supplier}', [SupplierController::class, 'show'])->name('show');
+    Route::get('/{supplier}/edit', [SupplierController::class, 'edit'])->name('edit');
+    Route::put('/{supplier}', [SupplierController::class, 'update'])->name('update');
+});
+
+// Inventory (Phase 11): books and supplies sold to students. Not a library: nothing is lent or returned. Stock only
+// changes through the ledger (purchases received, sales, adjustments with a reason).
+Route::prefix('inventory')->name('inventory.')->group(function () {
+    Route::get('/categories', [InventoryItemController::class, 'categories'])->middleware('can:inventory.view')->name('categories.index');
+    Route::middleware('can:inventory.manage')->group(function () {
+        Route::post('/categories', [InventoryItemController::class, 'storeCategory'])->name('categories.store');
+        Route::put('/categories/{category}', [InventoryItemController::class, 'updateCategory'])->whereNumber('category')->name('categories.update');
+    });
+
+    Route::prefix('items')->name('items.')->group(function () {
+        Route::middleware('can:inventory.manage')->group(function () {
+            Route::get('/create', [InventoryItemController::class, 'create'])->name('create');
+            Route::post('/', [InventoryItemController::class, 'store'])->name('store');
+            Route::get('/{item}/edit', [InventoryItemController::class, 'edit'])->name('edit');
+            Route::put('/{item}', [InventoryItemController::class, 'update'])->name('update');
+        });
+        Route::middleware('can:inventory.view')->group(function () {
+            Route::get('/', [InventoryItemController::class, 'index'])->name('index');
+            Route::get('/{item}', [InventoryItemController::class, 'show'])->name('show');
+            Route::get('/{item}/image', [InventoryItemController::class, 'image'])->middleware('throttle:120,1')->name('image');
+        });
+    });
+
+    Route::prefix('purchases')->name('purchases.')->group(function () {
+        Route::middleware('can:inventory.purchases.manage')->group(function () {
+            Route::get('/create', [PurchaseController::class, 'create'])->name('create');
+            Route::post('/', [PurchaseController::class, 'store'])->name('store');
+            Route::get('/{purchase}/edit', [PurchaseController::class, 'edit'])->name('edit');
+            Route::put('/{purchase}', [PurchaseController::class, 'update'])->name('update');
+            Route::post('/{purchase}/receive', [PurchaseController::class, 'receive'])->name('receive');
+            Route::post('/{purchase}/cancel', [PurchaseController::class, 'cancel'])->name('cancel');
+            Route::post('/{purchase}/attachments', [PurchaseController::class, 'attach'])->middleware('throttle:30,1')->name('attachments.store');
+        });
+        Route::middleware('can:inventory.view')->group(function () {
+            Route::get('/', [PurchaseController::class, 'index'])->name('index');
+            Route::get('/{purchase}', [PurchaseController::class, 'show'])->name('show');
+        });
+    });
+
+    Route::get('/movements', [StockMovementController::class, 'index'])->middleware('can:inventory.view')->name('movements.index');
+    Route::middleware('can:inventory.stock.adjust')->group(function () {
+        Route::get('/adjustments/create', [StockMovementController::class, 'create'])->name('adjustments.create');
+        Route::post('/adjustments', [StockMovementController::class, 'store'])->name('adjustments.store');
+    });
+
+    Route::prefix('sales')->name('sales.')->group(function () {
+        Route::middleware('can:inventory.sales.manage')->group(function () {
+            Route::get('/create', [SaleController::class, 'create'])->name('create');
+            Route::post('/', [SaleController::class, 'store'])->middleware('throttle:60,1')->name('store');
+            Route::post('/{sale}/void', [SaleController::class, 'void'])->name('void');
+        });
+        Route::middleware('can:inventory.sales.view')->group(function () {
+            Route::get('/', [SaleController::class, 'index'])->name('index');
+            Route::get('/{sale}', [SaleController::class, 'show'])->name('show');
+            Route::get('/{sale}/receipt', [SaleController::class, 'receipt'])->middleware('throttle:30,1')->name('receipt');
+        });
+    });
+
+    Route::middleware('can:inventory.reports.view')->group(function () {
+        Route::get('/reports', [InventoryReportController::class, 'index'])->name('reports.index');
+        Route::get('/reports/{report}', [InventoryReportController::class, 'show'])->name('reports.show');
+    });
+});

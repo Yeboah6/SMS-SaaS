@@ -8,6 +8,8 @@ final readonly class CheckoutRequest
 {
     /**
      * @param  array<string, scalar>  $metadata  Safe, non-sensitive identifiers echoed back by the provider.
+     * @param  string|null  $subaccount  Provider subaccount that receives the money (school fees, Phase 11). Null for
+     *                                   SaaS billing, whose money stays with the platform account.
      */
     public function __construct(
         public string $reference,
@@ -18,5 +20,6 @@ final readonly class CheckoutRequest
         public string $description,
         public ?string $method,
         public array $metadata,
+        public ?string $subaccount = null,
     ) {}
 }

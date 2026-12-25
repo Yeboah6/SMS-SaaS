@@ -66,8 +66,25 @@ enum SchoolRole: string
                 $p::AcademicsAllClasses, $p::StaffAttendanceView, $p::ExaminationsView, $p::MarksCorrect, $p::ResultsView,
                 $p::ReportCardsRemark, $p::TimetableView, $p::CalendarView,
             ],
-            self::Accountant => [$p::SchoolDashboardView, $p::StudentsView, $p::ParentsView, $p::ClassesView, $p::FinanceView, $p::FinanceManage, $p::ReportsView, $p::SubscriptionView, $p::SubscriptionPay, $p::CalendarView],
-            self::Bursar => [$p::SchoolDashboardView, $p::FinanceView, $p::FinanceManage, $p::ReportsView, $p::SubscriptionView, $p::SubscriptionPay, $p::CalendarView],
+            // Phase 11: the finance work of the school, except approving discounts, scholarship awards and expenses,
+            // which stays with the Proprietor and Headteacher (someone other than the person who asked for them).
+            self::Accountant => [
+                $p::SchoolDashboardView, $p::StudentsView, $p::ParentsView, $p::ClassesView, $p::FinanceView, $p::FinanceManage, $p::ReportsView,
+                $p::SubscriptionView, $p::SubscriptionPay, $p::CalendarView,
+                $p::FinanceFeeCategoriesView, $p::FinanceFeeCategoriesManage, $p::FinanceFeeStructuresView, $p::FinanceFeeStructuresManage,
+                $p::FinanceInvoicesView, $p::FinanceInvoicesManage, $p::FinancePaymentsView, $p::FinancePaymentsRecord,
+                $p::FinancePaymentsReverse, $p::FinancePaymentsRefund, $p::FinanceDiscountsManage, $p::FinanceScholarshipsManage,
+                $p::FinanceExpensesView, $p::FinanceExpensesManage, $p::FinanceReportsView,
+                $p::InventoryView, $p::InventorySalesView, $p::InventoryReportsView,
+            ],
+            // Phase 11: day-to-day collection: invoices, payments at the counter, expenses and book sales. No reversals,
+            // refunds, fee set-up or discounts.
+            self::Bursar => [
+                $p::SchoolDashboardView, $p::FinanceView, $p::FinanceManage, $p::ReportsView, $p::SubscriptionView, $p::SubscriptionPay, $p::CalendarView,
+                $p::FinanceFeeCategoriesView, $p::FinanceFeeStructuresView, $p::FinanceInvoicesView, $p::FinanceInvoicesManage,
+                $p::FinancePaymentsView, $p::FinancePaymentsRecord, $p::FinanceExpensesView, $p::FinanceExpensesManage, $p::FinanceReportsView,
+                $p::InventoryView, $p::InventorySalesView, $p::InventorySalesManage,
+            ],
             self::Teacher, self::ClassTeacher => [$p::PortalAccess, $p::StudentsView, $p::StudentsManageNotes, $p::ClassesView, $p::SubjectsView, $p::AttendanceView, $p::AttendanceRecord, ...$teaching],
             self::SubjectTeacher => [$p::PortalAccess, $p::StudentsView, $p::ClassesView, $p::SubjectsView, $p::AttendanceView, ...$teaching],
             self::ExaminationOfficer => [
@@ -79,7 +96,12 @@ enum SchoolRole: string
                 $p::StudentsManageEnrolments, $p::StudentsImport, $p::StudentsManageDocuments, $p::ParentsView, $p::ParentsCreate,
                 $p::ParentsUpdate, $p::ParentsManageRelationships, $p::ClassesView, $p::SubjectsView, $p::CalendarView,
             ],
-            self::InventoryOfficer => [$p::SchoolDashboardView, $p::CalendarView],
+            // Phase 11: the store. Selling records the payment through the sale itself, not finance.payments.record.
+            self::InventoryOfficer => [
+                $p::SchoolDashboardView, $p::CalendarView,
+                $p::InventoryView, $p::InventoryManage, $p::InventoryPurchasesManage, $p::InventoryStockAdjust,
+                $p::InventorySalesView, $p::InventorySalesManage, $p::InventoryReportsView,
+            ],
             self::NonTeachingStaff, self::Parent, self::Student => [$p::PortalAccess],
         };
     }

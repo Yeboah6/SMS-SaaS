@@ -167,10 +167,15 @@ it('offers a school administrator only the roles they may give out', function ()
     $roles = collect($this->actingAs($this->admin)->get("{$this->bright}/school/access")->assertOk()->viewData('page')['props']['roles'])
         ->mapWithKeys(fn (array $role) => [$role['name'] => $role['assignable']]);
 
+    // Phase 11 gave the Inventory Officer the inventory permissions, which the administrator does not hold, so like the
+    // Accountant and Bursar it is now given out by the proprietor or headteacher (the administrator is not given
+    // inventory rights just to keep assigning it).
     expect($roles->filter()->keys()->sort()->values()->all())->toBe(collect([
         SchoolRole::SchoolAdministrator, SchoolRole::Teacher, SchoolRole::ClassTeacher, SchoolRole::SubjectTeacher,
-        SchoolRole::AdmissionsOfficer, SchoolRole::InventoryOfficer, SchoolRole::NonTeachingStaff, SchoolRole::Parent, SchoolRole::Student,
-    ])->map->value->sort()->values()->all());
+        SchoolRole::AdmissionsOfficer, SchoolRole::NonTeachingStaff, SchoolRole::Parent, SchoolRole::Student,
+    ])->map->value->sort()->values()->all())
+        ->and($roles[SchoolRole::InventoryOfficer->value])->toBeFalse()
+        ->and($roles[SchoolRole::Accountant->value])->toBeFalse();
 });
 
 it('keeps role assignment inside the school', function () {
