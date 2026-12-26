@@ -5,6 +5,7 @@ namespace App\Services\Examinations;
 use App\Enums\Academic\ExaminationStatus;
 use App\Enums\Academic\PaperMarksStatus;
 use App\Enums\Permission;
+use App\Jobs\Communication\NotifyResultsPublished;
 use App\Models\Examinations\Examination;
 use App\Models\Examinations\ResultPublication;
 use App\Models\User;
@@ -121,6 +122,9 @@ class ResultPublicationService
             'reason' => $publication->override_reason,
             'report_cards' => $cards,
         ], actor: $actor);
+
+        // Phase 12: tell guardians and students, on the queue.
+        NotifyResultsPublished::dispatch($publication->getKey());
 
         return $publication;
     }

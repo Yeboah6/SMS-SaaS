@@ -1,16 +1,132 @@
 import { Head, Link } from '@inertiajs/react';
-import { CalendarDays, CheckCircle2, ChevronRight, ClipboardCheck } from 'lucide-react';
+import { CalendarDays, CheckCircle2, ChevronRight, ClipboardCheck, Megaphone, Wallet } from 'lucide-react';
 
+import { AnnouncementCard } from '@/components/communication/inbox';
 import { EmptyState } from '@/components/shared/empty-state';
 import { PageHeader } from '@/components/shared/page-header';
 import { ProgressBar } from '@/components/shared/progress-bar';
 import { StatCard } from '@/components/shared/stat-card';
 import { Button } from '@/components/ui/button';
-import { formatDate } from '@/utils/format';
+import { formatDate, formatMoney, formatRelative } from '@/utils/format';
 
 const KIND_LABELS = { year: 'Academic year', term: 'Term', examination: 'Examination', event: 'Event' };
 
-export default function SchoolDashboard({ setup, academic }) {
+/** People, classes and staff attendance; each card appears only when the member may see those records. */
+function PeopleRow({ summary }) {
+    const { students, staff, classes, staffAttendance } = summary;
+
+    if (!students && !staff && !classes && !staffAttendance) {
+        return null;
+    }
+
+    return (
+        <div className="mb-5 grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+            {students && (
+                <StatCard
+                    label="Students"
+                    value={students.total}
+                    hint={`${students.active} active${students.applicants ? ` · ${students.applicants} applicants` : ''}`}
+                />
+            )}
+            {staff && (
+                <StatCard
+                    label={staff.staff === null ? 'Teachers' : 'Staff'}
+                    value={staff.staff ?? staff.teachers}
+                    hint={staff.staff === null ? undefined : `${staff.teachers} teachers`}
+                />
+            )}
+            {classes && <StatCard label="Classes" value={classes.classes} hint={`${classes.streams} streams`} />}
+            {staffAttendance && (
+                <StatCard
+                    label="Staff present today"
+                    value={staffAttendance.present}
+                    hint={
+                        staffAttendance.recorded
+                            ? `${staffAttendance.absent} absent · ${staffAttendance.recorded} of ${staffAttendance.employed} recorded`
+                            : 'Not recorded yet today'
+                    }
+                />
+            )}
+        </div>
+    );
+}
+
+function FeesPanel({ fees }) {
+    return (
+        <section className="panel">
+            <div className="flex items-center justify-between">
+                <h2 className="panel-title">School fees</h2>
+                <Link href="/school/finance" className="inline-flex items-center gap-1 text-xs font-medium text-primary hover:underline">
+                    <Wallet className="size-3.5" /> Finance
+                </Link>
+            </div>
+            <dl className="mt-3 grid grid-cols-2 gap-4 text-sm">
+                <div>
+                    <dt className="text-xs text-muted-foreground">Outstanding</dt>
+                    <dd className="text-lg font-semibold">{formatMoney(fees.outstanding, fees.currency)}</dd>
+                    <dd className="text-xs text-muted-foreground">
+                        {fees.openInvoices} open invoices{fees.overdueInvoices ? ` · ${fees.overdueInvoices} overdue` : ''}
+                    </dd>
+                </div>
+                <div>
+                    <dt className="text-xs text-muted-foreground">Collected this month</dt>
+                    <dd className="text-lg font-semibold">{formatMoney(fees.collectedThisMonth, fees.currency)}</dd>
+                    <dd className="text-xs text-muted-foreground">{formatMoney(fees.collectedToday, fees.currency)} today</dd>
+                </div>
+            </dl>
+        </section>
+    );
+}
+
+function ActivityPanel({ activity }) {
+    return (
+        <section className="panel">
+            <h2 className="panel-title">Recent activity</h2>
+            {activity.length === 0 ? (
+                <EmptyState title="No activity yet" />
+            ) : (
+                <ul className="mt-3 divide-y">
+                    {activity.map((item) => (
+                        <li key={item.id} className="flex items-center justify-between gap-3 py-2 text-sm">
+                            <div className="min-w-0">
+                                <p className="truncate font-medium">{item.label}</p>
+                                {item.actor && <p className="text-xs text-muted-foreground">{item.actor}</p>}
+                            </div>
+                            <span className="shrink-0 text-xs text-muted-foreground">{formatRelative(item.at)}</span>
+                        </li>
+                    ))}
+                </ul>
+            )}
+        </section>
+    );
+}
+
+function AnnouncementsPanel({ announcements }) {
+    return (
+        <section className="panel">
+            <div className="flex items-center justify-between">
+                <h2 className="panel-title">Announcements</h2>
+                <Link
+                    href="/school/announcements"
+                    className="inline-flex items-center gap-1 text-xs font-medium text-primary hover:underline"
+                >
+                    <Megaphone className="size-3.5" /> All announcements
+                </Link>
+            </div>
+            {announcements.length === 0 ? (
+                <EmptyState title="No announcements" />
+            ) : (
+                <div className="mt-3 grid gap-3">
+                    {announcements.map((item) => (
+                        <AnnouncementCard key={item.id} item={item} base="/school" />
+                    ))}
+                </div>
+            )}
+        </section>
+    );
+}
+
+export default function SchoolDashboard({ setup, academic, summary = {}, announcements = [], financeFocused = false }) {
     const { year, term, attendance, upcoming, can } = academic;
     const taken = attendance && attendance.classes > 0 ? (attendance.registers * 100) / attendance.classes : 0;
 
@@ -43,6 +159,19 @@ export default function SchoolDashboard({ setup, academic }) {
                             </li>
                         ))}
                     </ul>
+                </section>
+            )}
+            {financeFocused && (
+                <section className="panel mb-5 flex flex-wrap items-center justify-between gap-3">
+                    <div>
+                        <h2 className="panel-title">Your finance workspace</h2>
+                        <p className="text-sm text-muted-foreground">Collections, invoices, expenses, refunds and finance reports.</p>
+                    </div>
+                    <Button asChild>
+                        <Link href="/school/finance">
+                            <Wallet className="size-4" /> Open finance
+                        </Link>
+                    </Button>
                 </section>
             )}
             <div className="mb-5 grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
@@ -78,7 +207,9 @@ export default function SchoolDashboard({ setup, academic }) {
                     </>
                 )}
             </div>
+            <PeopleRow summary={summary} />
             <div className="grid gap-5 xl:grid-cols-2">
+                {summary.fees && <FeesPanel fees={summary.fees} />}
                 {attendance && (
                     <section className="panel">
                         <div className="flex items-center justify-between">
@@ -142,6 +273,8 @@ export default function SchoolDashboard({ setup, academic }) {
                         )}
                     </section>
                 )}
+                <AnnouncementsPanel announcements={announcements} />
+                {summary.activity && <ActivityPanel activity={summary.activity} />}
             </div>
         </>
     );

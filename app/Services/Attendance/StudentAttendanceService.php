@@ -18,6 +18,7 @@ use App\Models\User;
 use App\Services\Academic\AcademicPolicy;
 use App\Services\Academic\TeacherScope;
 use App\Services\Audit\AuditLogger;
+use App\Services\Communication\FamilyMessages;
 use App\Services\Configuration\SchoolConfigurationService;
 use App\Services\People\AuthorizesActions;
 use App\Services\Tenancy\SchoolContext;
@@ -133,6 +134,10 @@ class StudentAttendanceService
             'date' => $day->toDateString(),
             'counts' => collect($marks)->countBy('status')->all(),
         ], actor: $actor);
+
+        // Phase 12: absence alerts to guardians, when the school has them switched on.
+        $messages = app(FamilyMessages::class);
+        $messages->afterCommit(fn () => $messages->absences($session));
 
         return $session;
     }

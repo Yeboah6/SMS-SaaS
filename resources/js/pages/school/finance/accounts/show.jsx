@@ -1,9 +1,10 @@
 import { Head, Link, router } from '@inertiajs/react';
-import { Download, Plus } from 'lucide-react';
+import { BellRing, Download, Plus } from 'lucide-react';
 import { useState } from 'react';
 
 import { Money, SimpleTable } from '@/components/finance/shared';
 import { Can } from '@/components/shared/can';
+import { ConfirmDialog } from '@/components/shared/confirm-dialog';
 import { PageHeader } from '@/components/shared/page-header';
 import { StatCard } from '@/components/shared/stat-card';
 import { StatusBadge } from '@/components/shared/status-badge';
@@ -11,6 +12,7 @@ import { TabList } from '@/components/shared/tab-list';
 import { Panel } from '@/components/subscriptions/panels';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
+import { useAction } from '@/hooks/use-action';
 import { formatDate } from '@/utils/format';
 
 const TABS = ['Statement', 'Invoices', 'Payments', 'Discounts and scholarships', 'Purchases'];
@@ -144,7 +146,29 @@ function Statement({ student, statement, period, currency }) {
     );
 }
 
-export default function Account({ student, summary, statement, period, invoices, payments, reductions, purchases }) {
+/** Sends the guardians a reminder of the balance: in the app, and by email where they allow it. */
+function ReminderButton({ student, reminder, summary }) {
+    const action = useAction();
+    const nothingOwed = summary.openInvoices === 0;
+
+    return (
+        <ConfirmDialog
+            trigger={
+                <Button variant="outline" disabled={nothingOwed || reminder.recipients === 0}>
+                    <BellRing className="size-4" /> Send reminder
+                </Button>
+            }
+            title="Send a fee reminder?"
+            description={`${reminder.recipients} guardian${reminder.recipients === 1 ? '' : 's'} with portal access will be reminded of the balance. Each family receives at most one reminder a day.`}
+            confirmLabel="Send reminder"
+            processing={action.processing}
+            error={action.error}
+            onConfirm={(_, close) => action.run(`/school/finance/accounts/${student.id}/remind`, {}, close)}
+        />
+    );
+}
+
+export default function Account({ student, summary, statement, period, invoices, payments, reductions, purchases, reminder }) {
     const [tab, setTab] = useState(TABS[0]);
     const currency = summary.currency;
 
@@ -161,6 +185,7 @@ export default function Account({ student, summary, statement, period, invoices,
                 ]}
                 actions={
                     <>
+                        {reminder && <ReminderButton student={student} reminder={reminder} summary={summary} />}
                         <Can permission="finance.invoices.manage">
                             <Button asChild variant="outline">
                                 <Link href={`/school/finance/invoices/create?student=${student.id}`}>New invoice</Link>

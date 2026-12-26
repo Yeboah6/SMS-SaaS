@@ -104,6 +104,10 @@ const variants = {
     in_stock: 'success',
     low_stock: 'warning',
     out_of_stock: 'danger',
+    // Portals and communication (Phase 12)
+    queued: 'warning',
+    sent: 'success',
+    archived: 'muted',
 };
 
 /** Coloured pill for any lifecycle or priority value. */

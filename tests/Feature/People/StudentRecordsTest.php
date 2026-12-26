@@ -141,9 +141,11 @@ it('deletes only applicants who were never enrolled, softly and with a reason', 
 
 it('shows medical and support details only to holders of students.view_sensitive and never logs them', function () {
     $student = makeApplicant($this->bright, $this->manager, ['medical_information' => 'Severe nut allergy', 'support_needs' => 'Hearing aid']);
-    $teacher = schoolManager($this->bright, SchoolRole::Teacher);
+    // Phase 12: a teacher reaches only the students of their own classes (an applicant is in none), so the viewer
+    // without students.view_sensitive is an admissions officer, who sees every student of the school.
+    $viewer = schoolManager($this->bright, SchoolRole::AdmissionsOfficer);
 
-    $this->actingAs($teacher)->get(BRIGHT_SCHOOL."/students/{$student->public_id}")->assertOk()
+    $this->actingAs($viewer)->get(BRIGHT_SCHOOL."/students/{$student->public_id}")->assertOk()
         ->assertInertia(fn (AssertableInertia $page) => $page->component('school/students/show')
             ->where('student.sensitiveVisible', false)->where('student.medicalInformation', null)->where('student.supportNeeds', null));
     $this->actingAs($this->manager)->get(BRIGHT_SCHOOL."/students/{$student->public_id}")
@@ -169,7 +171,16 @@ it('limits student pages and actions to the matching permissions', function () {
     $this->get(BRIGHT_SCHOOL.'/students/export?format=csv')->assertRedirect();
 
     $this->actingAs($teacher);
-    $this->get(BRIGHT_SCHOOL.'/students')->assertOk()->assertInertia(fn (AssertableInertia $page) => $page->component('school/students/index')->has('students.data', 1));
+    // Phase 12: a teacher lists only the students of their own classes: none until they are given one.
+    $this->get(BRIGHT_SCHOOL.'/students')->assertOk()->assertInertia(fn (AssertableInertia $page) => $page->component('school/students/index')->has('students.data', 0));
+    $this->get(BRIGHT_SCHOOL."/students/{$student->public_id}")->assertNotFound();
+    $staff = makeTeacher($this->bright, $this->manager);
+    inSchool($this->bright, function () use ($staff, $teacher) {
+        $staff->forceFill(['user_id' => $teacher->id])->save();
+        $this->class->forceFill(['class_teacher_id' => $staff->id])->save();
+    });
+    $this->get(BRIGHT_SCHOOL.'/students')->assertOk()->assertInertia(fn (AssertableInertia $page) => $page->has('students.data', 1));
+    $this->get(BRIGHT_SCHOOL."/students/{$student->public_id}")->assertOk();
     $this->get(BRIGHT_SCHOOL.'/students/create')->assertForbidden();
     $this->post(BRIGHT_SCHOOL.'/students', ['first_name' => 'A', 'last_name' => 'B', 'gender' => 'male'])->assertForbidden();
     $this->post(BRIGHT_SCHOOL."/students/{$student->public_id}/status", ['status' => 'withdrawn', 'reason' => 'Left'])->assertForbidden();

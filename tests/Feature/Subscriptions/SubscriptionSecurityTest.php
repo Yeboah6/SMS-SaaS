@@ -79,9 +79,17 @@ it('exposes no route that can confirm a payment or activate a subscription', fun
     // Phase 11.1, reviewed: refunds/{refund}/confirm records that the provider returned the money of a school-fee refund
     // (it takes money off a fee payment, never marks anything paid), and refunds/{refund}/cancel withdraws a refund that
     // was never made. Neither touches SaaS payments, refunds or subscriptions.
+    // Phase 12, reviewed: the parent portal starts a school-fee checkout for the guardian's own linked child through
+    // FeeCheckoutService (provider-hosted, the same verification as school/finance/online-payments), and return and
+    // refresh only ask the provider; the receipt routes are read-only PDFs of the member's own receipts. None of them
+    // marks anything paid or touches SaaS payments, billing actions or subscriptions.
     expect($routes->filter(fn ($r) => preg_match('/payment|paid|webhook|billing-action/i', $r->uri()))->map(fn ($r) => implode('|', $r->methods()).' '.$r->uri())->sort()->values()->all())->toBe([
         'GET|HEAD platform/billing/payments',
         'GET|HEAD platform/billing/payments/{payment}',
+        'GET|HEAD portal/children/{student}/receipts/{payment}',
+        'GET|HEAD portal/my/receipts/{payment}',
+        'GET|HEAD portal/payments/{checkout}',
+        'GET|HEAD portal/payments/{checkout}/return',
         'GET|HEAD school/billing/payments/{payment}',
         'GET|HEAD school/billing/payments/{payment}/return',
         'GET|HEAD school/finance/online-payments',
@@ -96,6 +104,8 @@ it('exposes no route that can confirm a payment or activate a subscription', fun
         'POST platform/billing/payments/{payment}/resolve',
         'POST platform/billing/payments/{payment}/verify',
         'POST platform/billing/webhook-events/{event}/retry',
+        'POST portal/children/{student}/payments',
+        'POST portal/payments/{checkout}/refresh',
         'POST school/billing/payments/{payment}/refresh',
         'POST school/finance/online-payments',
         'POST school/finance/online-payments/{checkout}/refresh',

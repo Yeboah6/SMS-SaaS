@@ -15,6 +15,7 @@ use App\Models\Finance\SchoolPaymentMethod;
 use App\Models\People\Student;
 use App\Models\User;
 use App\Services\Audit\AuditLogger;
+use App\Services\Communication\FamilyMessages;
 use App\Services\People\AuthorizesActions;
 use App\Support\Money;
 use Carbon\CarbonImmutable;
@@ -130,6 +131,12 @@ class FeePaymentService
                     (new FeePaymentAllocation)->forceFill(['fee_payment_id' => $payment->getKey(), 'fee_invoice_id' => $invoice->getKey(), 'amount' => $share->amount()])->save();
                     $invoice->forceFill(['amount_paid' => Money::of($invoice->amount_paid, $invoice->currency)->plus($share)->amount()]);
                     $this->invoices->refreshStatus($invoice);
+                }
+
+                // Phase 12: a payment confirmation to guardians, once the payment has committed. Book sales have their own receipt.
+                if ($source !== FeePaymentSource::Sale) {
+                    $messages = app(FamilyMessages::class);
+                    $messages->afterCommit(fn () => $messages->paymentReceived($payment));
                 }
 
                 return $payment;

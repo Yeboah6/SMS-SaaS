@@ -3,11 +3,13 @@
 namespace App\Services\Finance;
 
 use App\Enums\Finance\ExpenseStatus;
+use App\Enums\Finance\FeeInvoiceStatus;
 use App\Enums\Finance\FeePaymentStatus;
 use App\Enums\Finance\PaymentMethodType;
 use App\Enums\Inventory\SaleStatus;
 use App\Enums\People\RecordStatus;
 use App\Enums\Permission;
+use App\Models\Audit\SchoolAuditLog;
 use App\Models\Finance\Expense;
 use App\Models\Finance\FeeInvoice;
 use App\Models\Finance\FeePayment;
@@ -79,7 +81,64 @@ class FinanceDashboard
             // Phase 11.1: refunds recorded but not yet confirmed as made by the payment provider (not deducted anywhere).
             'refundsAwaitingProvider' => $can(Permission::FinancePaymentsView)
                 ? ['count' => FeeRefund::query()->awaitingProvider()->count(), 'amount' => $this->reports->refundsAwaitingProvider()->amount()] : null,
+            // Phase 12: the accountant workspace. Read-only figures from the same records; nothing here approves anything.
+            'invoiceStatus' => [
+                'unpaid' => $invoices->filter(fn (FeeInvoice $i) => $i->status === FeeInvoiceStatus::Issued)->count(),
+                'partiallyPaid' => $invoices->filter(fn (FeeInvoice $i) => $i->status === FeeInvoiceStatus::PartiallyPaid)->count(),
+                'paid' => $invoices->filter(fn (FeeInvoice $i) => $i->status === FeeInvoiceStatus::Paid)->count(),
+            ],
+            'expenseSummary' => $can(Permission::FinanceExpensesView) ? $this->expenseSummary($from, $to, $currency) : null,
+            'refundsCompleted' => $can(Permission::FinancePaymentsView) ? $this->refundsCompleted($from, $to, $currency) : null,
+            'activity' => $can(Permission::FinanceReportsView) ? $this->activity() : null,
+            'reports' => $can(Permission::FinanceReportsView)
+                ? array_map(fn (string $key) => ['key' => $key, 'title' => FinanceReports::TYPES[$key][0]], ['daily-collection', 'outstanding', 'payment-history', 'income-expenditure'])
+                : null,
         ];
+    }
+
+    /**
+     * Pending (all, whenever recorded) and approved (in the period) expenses: counts and amounts.
+     *
+     * @return array{pending: array{count: int, amount: string}, approved: array{count: int, amount: string}}
+     */
+    private function expenseSummary(?string $from, ?string $to, string $currency): array
+    {
+        $pending = Expense::query()->where('status', ExpenseStatus::Pending->value)->get(['amount']);
+        $approved = Expense::query()->where('status', ExpenseStatus::Approved->value)
+            ->when($from, fn ($q) => $q->where('expense_date', '>=', $from))->when($to, fn ($q) => $q->where('expense_date', '<=', $to))->get(['amount']);
+        $sum = fn ($rows) => $rows->reduce(fn (Money $t, Expense $e) => $t->plus(Money::of((string) $e->amount, $currency)), Money::zero($currency))->amount();
+
+        return ['pending' => ['count' => $pending->count(), 'amount' => $sum($pending)], 'approved' => ['count' => $approved->count(), 'amount' => $sum($approved)]];
+    }
+
+    /**
+     * Refunds completed in the period (Phase 11.1: refunds awaiting the provider are reported separately).
+     *
+     * @return array{count: int, amount: string}
+     */
+    private function refundsCompleted(?string $from, ?string $to, string $currency): array
+    {
+        $rows = FeeRefund::query()->completed()
+            ->when($from, fn ($q) => $q->where('refunded_on', '>=', $from))->when($to, fn ($q) => $q->where('refunded_on', '<=', $to))->get(['amount']);
+
+        return ['count' => $rows->count(), 'amount' => $rows->reduce(fn (Money $t, FeeRefund $r) => $t->plus(Money::of((string) $r->amount, $currency)), Money::zero($currency))->amount()];
+    }
+
+    /**
+     * The latest finance actions from the school's audit log: what happened, who did it and when. No metadata.
+     *
+     * @return array<int, array{id: int, action: string, label: string, actor: string|null, at: string|null}>
+     */
+    private function activity(): array
+    {
+        return SchoolAuditLog::query()->where('action', 'like', 'finance.%')->with('actor:id,name')->latest('id')->limit(8)->get(['id', 'user_id', 'action', 'created_at'])
+            ->map(fn (SchoolAuditLog $log) => [
+                'id' => $log->id,
+                'action' => $log->action,
+                'label' => ucfirst(str_replace(['finance.', '_', '.'], ['', ' ', ': '], $log->action)),
+                'actor' => $log->actor?->name,
+                'at' => $log->created_at?->toIso8601String(),
+            ])->all();
     }
 
     /**

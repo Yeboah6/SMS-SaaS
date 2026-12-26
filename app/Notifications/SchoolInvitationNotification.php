@@ -16,6 +16,9 @@ class SchoolInvitationNotification extends Notification
         private readonly CarbonInterface $expiresAt,
         /** @var list<string> */
         public readonly array $details = [],
+        /** @var list<string> Phase 12: the school's wording for this kind of invitation (Communication → Templates) */
+        public readonly array $intro = [],
+        public readonly ?string $subject = null,
     ) {}
 
     /**
@@ -29,11 +32,11 @@ class SchoolInvitationNotification extends Notification
     public function toMail(object $notifiable): MailMessage
     {
         $mail = (new MailMessage)
-            ->subject("You have been invited to {$this->schoolName}")
+            ->subject($this->subject ?: "You have been invited to {$this->schoolName}")
             ->greeting('Hello,')
             ->line("You have been invited to join {$this->schoolName} as {$this->roleName}.");
 
-        foreach ($this->details as $line) {
+        foreach ([...$this->intro, ...$this->details] as $line) {
             $mail->line($line);
         }
 

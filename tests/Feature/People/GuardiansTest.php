@@ -1,6 +1,5 @@
 <?php
 
-use App\Enums\SchoolRole;
 use App\Models\Access\SchoolMembership;
 use App\Models\Audit\SchoolAuditLog;
 use App\Models\People\Guardian;
@@ -124,7 +123,8 @@ it('keeps parents who are linked, and hides other schools\' parents', function (
     expect(inSchool($this->bright, fn () => Guardian::withTrashed()->find($guardian->id)->trashed()))->toBeTrue()
         ->and(inSchool($this->bright, fn () => SchoolAuditLog::query()->whereIn('action', ['parents.created', 'parents.linked', 'parents.unlinked', 'parents.deleted'])->count()))->toBe(4);
 
-    // Teachers can see students but cannot manage their parents.
-    $this->actingAs(schoolManager($this->bright, SchoolRole::Teacher))
+    // Teachers can see students but cannot manage their parents. Phase 12: a teacher of the student's class (a teacher of
+    // no class does not reach the student at all, so would get 404 before the permission check).
+    $this->actingAs(teacherOf($this->bright, $this->manager, $this->student))
         ->post(BRIGHT_SCHOOL."/students/{$this->student->public_id}/guardians", ['guardian_id' => $guardian->public_id, 'relationship' => 'father'])->assertForbidden();
 });

@@ -8,6 +8,7 @@ import { GuardiansPanel } from '@/components/people/guardians-panel';
 import { NotesPanel } from '@/components/people/notes-panel';
 import { PersonPhoto } from '@/components/people/photo';
 import { currentYear, PlacementFields } from '@/components/people/placement-fields';
+import { PortalAccessCard } from '@/components/people/portal-access-card';
 
 import { ConfirmDialog } from '@/components/shared/confirm-dialog';
 import { InputError } from '@/components/shared/input-error';
@@ -30,7 +31,7 @@ function Detail({ label, value }) {
     );
 }
 
-export default function StudentShow({ student, enrolments, currentEnrolment, guardians, notes, documents, options }) {
+export default function StudentShow({ student, enrolments, currentEnrolment, guardians, notes, documents, options, portalAccess }) {
     const { can } = useAuthorization();
     const [tab, setTab] = useState('Profile');
     const base = `/school/students/${student.id}`;
@@ -138,6 +139,7 @@ export default function StudentShow({ student, enrolments, currentEnrolment, gua
                             </dl>
                         </section>
                     )}
+                    <PortalAccessCard access={portalAccess} base={base} who="student" />
                 </div>
             )}
 

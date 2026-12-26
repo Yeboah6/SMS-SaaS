@@ -1,5 +1,5 @@
 import { Head, Link } from '@inertiajs/react';
-import { AlertTriangle, Plus } from 'lucide-react';
+import { AlertTriangle, FileBarChart, Plus } from 'lucide-react';
 
 import { AreaTrend } from '@/components/charts/area-trend';
 import { chartColors } from '@/components/charts/colors';
@@ -12,7 +12,7 @@ import { StatusBadge } from '@/components/shared/status-badge';
 import { Panel } from '@/components/subscriptions/panels';
 import { Button } from '@/components/ui/button';
 import { useFilters } from '@/hooks/use-filters';
-import { formatDate, formatMoney } from '@/utils/format';
+import { formatDate, formatMoney, formatRelative } from '@/utils/format';
 
 function List({ items, empty, render }) {
     if (!items || items.length === 0) {
@@ -20,6 +20,42 @@ function List({ items, empty, render }) {
     }
 
     return <ul className="divide-y">{items.map(render)}</ul>;
+}
+
+/** Invoice status, expenses and refunds for the period: the accountant's working figures. */
+function WorkspaceRow({ dashboard, money }) {
+    const { invoiceStatus, expenseSummary, refundsCompleted } = dashboard;
+
+    return (
+        <div className="mt-4 grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+            <StatCard
+                label="Unpaid invoices"
+                value={invoiceStatus.unpaid}
+                hint={`${invoiceStatus.partiallyPaid} part-paid · ${invoiceStatus.paid} paid`}
+            />
+            {expenseSummary && (
+                <>
+                    <StatCard
+                        label="Expenses awaiting approval"
+                        value={expenseSummary.pending.count}
+                        hint={money(expenseSummary.pending.amount)}
+                    />
+                    <StatCard
+                        label="Approved expenses"
+                        value={expenseSummary.approved.count}
+                        hint={money(expenseSummary.approved.amount)}
+                    />
+                </>
+            )}
+            {refundsCompleted && (
+                <StatCard
+                    label="Refunds completed"
+                    value={refundsCompleted.count}
+                    hint={`${money(refundsCompleted.amount)}${dashboard.refundsAwaitingProvider?.count ? ` · ${dashboard.refundsAwaitingProvider.count} awaiting the provider` : ''}`}
+                />
+            )}
+        </div>
+    );
 }
 
 /** The school's own finance figures for the chosen period, from its invoices, payments and expenses. */
@@ -67,6 +103,8 @@ export default function FinanceDashboard({ dashboard, filters, years }) {
                 <StatCard label="Outstanding" value={money(totals.outstanding)} hint={`${totals.openCount} invoices with a balance`} />
                 <StatCard label="Overdue" value={money(totals.overdue)} hint={`${totals.overdueCount} invoices past their due date`} />
             </div>
+
+            <WorkspaceRow dashboard={dashboard} money={money} />
 
             <div className="mt-4 grid gap-4 lg:grid-cols-3">
                 <section className="panel lg:col-span-2">
@@ -268,6 +306,46 @@ export default function FinanceDashboard({ dashboard, filters, years }) {
                                 </li>
                             )}
                         />
+                    </Panel>
+                )}
+                {dashboard.activity && (
+                    <Panel title="Recent finance activity">
+                        <List
+                            items={dashboard.activity}
+                            empty="No finance activity yet."
+                            render={(a) => (
+                                <li key={a.id} className="flex items-center justify-between gap-3 py-2 text-sm">
+                                    <div className="min-w-0">
+                                        <p className="truncate font-medium">{a.label}</p>
+                                        {a.actor && <p className="text-xs text-muted-foreground">{a.actor}</p>}
+                                    </div>
+                                    <span className="shrink-0 text-xs text-muted-foreground">{formatRelative(a.at)}</span>
+                                </li>
+                            )}
+                        />
+                    </Panel>
+                )}
+                {dashboard.reports && (
+                    <Panel
+                        title="Reports"
+                        actions={
+                            <Link href="/school/finance/reports" className="text-xs text-primary hover:underline">
+                                All reports
+                            </Link>
+                        }
+                    >
+                        <ul className="grid gap-2 sm:grid-cols-2">
+                            {dashboard.reports.map((r) => (
+                                <li key={r.key}>
+                                    <Link
+                                        href={`/school/finance/reports/${r.key}`}
+                                        className="flex items-center gap-2 rounded-lg border px-3 py-2 text-sm font-medium hover:border-primary/40 hover:bg-muted/40"
+                                    >
+                                        <FileBarChart className="size-4 text-primary" /> {r.title}
+                                    </Link>
+                                </li>
+                            ))}
+                        </ul>
                     </Panel>
                 )}
             </div>

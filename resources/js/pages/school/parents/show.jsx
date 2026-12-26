@@ -1,6 +1,7 @@
 import { Head, Link, router } from '@inertiajs/react';
 import { Pencil, Trash2 } from 'lucide-react';
 
+import { PortalAccessCard } from '@/components/people/portal-access-card';
 import { ConfirmDialog } from '@/components/shared/confirm-dialog';
 import { PageHeader } from '@/components/shared/page-header';
 import { StatusBadge } from '@/components/shared/status-badge';
@@ -8,7 +9,7 @@ import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { useAuthorization } from '@/hooks/use-authorization';
 
-export default function ParentShow({ guardian, students }) {
+export default function ParentShow({ guardian, students, portalAccess }) {
     const { can } = useAuthorization();
     const base = `/school/parents/${guardian.id}`;
 
@@ -86,6 +87,7 @@ export default function ParentShow({ guardian, students }) {
                         </ul>
                     )}
                 </section>
+                <PortalAccessCard access={portalAccess} base={base} who="parent" />
             </div>
         </>
     );

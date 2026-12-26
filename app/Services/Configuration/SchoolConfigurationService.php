@@ -391,6 +391,8 @@ class SchoolConfigurationService
                 'receipt_footer' => ['type' => 'string', 'default' => null, 'rules' => ['nullable', 'string', 'max:500']],
                 'receipt_show_logo' => ['type' => 'boolean', 'default' => true, 'rules' => ['required', 'boolean']],
                 'financial_year_start_month' => ['type' => 'integer', 'default' => null, 'rules' => ['nullable', 'integer', 'between:1,12']],
+                // Phase 12: whether students see their own fee balance, invoices and receipts in the student portal.
+                'show_fees_to_students' => ['type' => 'boolean', 'default' => false, 'rules' => ['sometimes', 'boolean']],
             ],
             'notifications' => [
                 'in_app_enabled' => ['type' => 'boolean', 'default' => true, 'rules' => ['required', 'boolean']],

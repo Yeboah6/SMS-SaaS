@@ -120,6 +120,11 @@ enum Permission: string
     case InventorySalesView = 'inventory.sales.view';
     case InventorySalesManage = 'inventory.sales.manage';
     case InventoryReportsView = 'inventory.reports.view';
+    // School: communication (Phase 12). Announcements, message templates and the delivery log. SMS sending is Phase 13.
+    case AnnouncementsManage = 'announcements.manage';
+    case AnnouncementsPublish = 'announcements.publish';
+    case CommunicationTemplatesManage = 'communication.templates.manage';
+    case CommunicationDeliveriesView = 'communication.deliveries.view';
 
     // Platform
     case PlatformDashboardView = 'platform.dashboard.view';

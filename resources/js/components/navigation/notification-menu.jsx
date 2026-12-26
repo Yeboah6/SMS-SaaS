@@ -6,12 +6,17 @@ import { Button } from '@/components/ui/button';
 import { routes } from '@/constants/routes';
 import { formatRelative } from '@/utils/format';
 
-/** Slide-over notification centre. Shows the signed-in platform administrator's latest notifications when available. */
+/**
+ * Slide-over notification centre: the platform administrator's notifications on the platform, and inside a school the
+ * member's own notifications of that school only (Phase 12), with a link to the school's or portal's full list.
+ */
 export function NotificationSheet({ open, onOpenChange }) {
-    const { platformNotifications } = usePage().props;
+    const { platformNotifications, schoolNotifications } = usePage().props;
+    const source = platformNotifications ?? schoolNotifications;
+    const base = platformNotifications ? routes.platform : (schoolNotifications?.base ?? routes.school);
     const [tab, setTab] = useState('All');
-    const items = (platformNotifications?.recent ?? []).filter((item) => tab === 'All' || !item.read);
-    const unread = platformNotifications?.unread ?? 0;
+    const items = (source?.recent ?? []).filter((item) => tab === 'All' || !item.read);
+    const unread = source?.unread ?? 0;
 
     return (
         <Dialog.Root open={open} onOpenChange={onOpenChange}>
@@ -28,7 +33,7 @@ export function NotificationSheet({ open, onOpenChange }) {
                         </Dialog.Close>
                     </header>
                     <Dialog.Description id="notification-description" className="sr-only">
-                        Platform notifications.
+                        {platformNotifications ? 'Platform notifications.' : 'Your notifications at this school.'}
                     </Dialog.Description>
                     <div className="flex gap-1 px-6">
                         {['All', 'Unread'].map((name) => (
@@ -47,7 +52,7 @@ export function NotificationSheet({ open, onOpenChange }) {
                                 size="sm"
                                 variant="ghost"
                                 className="ml-auto !px-2 text-primary"
-                                onClick={() => router.post(`${routes.platform}/notifications/read-all`, {}, { preserveScroll: true })}
+                                onClick={() => router.post(`${base}/notifications/read-all`, {}, { preserveScroll: true })}
                             >
                                 Mark all as read
                             </Button>
@@ -78,7 +83,7 @@ export function NotificationSheet({ open, onOpenChange }) {
                                                         onClick={() => {
                                                             if (!item.read)
                                                                 router.post(
-                                                                    `${routes.platform}/notifications/${item.id}/read`,
+                                                                    `${base}/notifications/${item.id}/read`,
                                                                     {},
                                                                     { preserveScroll: true, preserveState: true },
                                                                 );
@@ -96,10 +101,23 @@ export function NotificationSheet({ open, onOpenChange }) {
                             ))}
                         </ul>
                     )}
-                    {platformNotifications && (
+                    {schoolNotifications?.announcementsUnread > 0 && (
+                        <p className="px-6 pt-4 text-xs text-muted-foreground">
+                            You also have {schoolNotifications.announcementsUnread} unread announcement
+                            {schoolNotifications.announcementsUnread === 1 ? '' : 's'}.{' '}
+                            <Link
+                                href={`${base}/announcements`}
+                                className="text-primary hover:underline"
+                                onClick={() => onOpenChange(false)}
+                            >
+                                Read them
+                            </Link>
+                        </p>
+                    )}
+                    {source && (
                         <footer className="sticky bottom-0 mt-5 border-t bg-card p-4 text-center">
                             <Button asChild variant="ghost" className="text-primary">
-                                <Link href={`${routes.platform}/notifications`} onClick={() => onOpenChange(false)}>
+                                <Link href={`${base}/notifications`} onClick={() => onOpenChange(false)}>
                                     View all notifications →
                                 </Link>
                             </Button>

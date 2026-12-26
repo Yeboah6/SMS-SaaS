@@ -15,3 +15,5 @@ Schedule::command('payments:process')->everyFifteenMinutes()->withoutOverlapping
 Schedule::command('onboarding:process')->dailyAt('08:00')->withoutOverlapping(60)->onOneServer();
 // Phase 11: re-verify open online school-fee checkouts (school money, kept apart from the SaaS payments above).
 Schedule::command('school-fees:process')->everyFifteenMinutes()->withoutOverlapping(30)->onOneServer();
+// Phase 12: publish scheduled school announcements when they are due (each inside its own school).
+Schedule::command('announcements:publish-due')->everyMinute()->withoutOverlapping(10)->onOneServer();

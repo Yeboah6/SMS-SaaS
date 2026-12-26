@@ -25,6 +25,8 @@ import {
     LayoutDashboard,
     LifeBuoy,
     Link2,
+    Mail,
+    Megaphone,
     Package,
     Percent,
     Receipt,
@@ -33,9 +35,12 @@ import {
     Settings,
     ShieldCheck,
     ShoppingCart,
+    Send,
     Tags,
     Truck,
     UserCheck,
+    UserCircle,
+    UserCog,
     UserPlus,
     Users,
     UsersRound,
@@ -178,13 +183,89 @@ export const schoolNavigation = [
         ],
     },
     {
+        // Phase 12: announcements received and sent, notifications, message wording and the delivery log.
+        title: 'Communication',
+        items: [
+            { title: 'Announcements', href: `${routes.school}/announcements`, icon: Megaphone },
+            { title: 'Notifications', href: `${routes.school}/notifications`, icon: Bell },
+            {
+                title: 'Send announcements',
+                href: `${routes.school}/communication/announcements`,
+                icon: Send,
+                permission: 'announcements.manage',
+            },
+            {
+                title: 'Message templates',
+                href: `${routes.school}/communication/templates`,
+                icon: Mail,
+                permission: 'communication.templates.manage',
+            },
+            {
+                title: 'Delivery log',
+                href: `${routes.school}/communication/deliveries`,
+                icon: Activity,
+                permission: 'communication.deliveries.view',
+            },
+        ],
+    },
+    {
         title: 'Administration',
         items: [
+            { title: 'Users and roles', href: `${routes.school}/access`, icon: UserCog, permission: 'users.manage' },
             { title: 'Subscription', href: `${routes.school}/subscription`, icon: CreditCard, permission: 'subscription.view' },
             { title: 'Billing', href: `${routes.school}/billing`, icon: Wallet, permission: 'subscription.view' },
             { title: 'Settings', href: `${routes.school}/settings`, icon: Settings, permission: 'school.settings.manage' },
+            { title: 'My account', href: `${routes.school}/account`, icon: UserCircle },
         ],
     },
 ];
 
 export const portalNavigation = [{ items: [{ title: 'Home', href: routes.portal, icon: LayoutDashboard }] }];
+
+/**
+ * Phase 12. The portal menu for what the member is in this school (the `portal` shared prop): teaching links for
+ * teachers (the attendance, examination and timetable pages are the school's own, filtered by permission), one link per
+ * child for parents, and the student's own record. The server checks every page again.
+ */
+export function portalNavigationFor(portal) {
+    const sections = [{ items: [{ title: 'Home', href: routes.portal, icon: LayoutDashboard }] }];
+
+    if (portal?.teacher) {
+        sections.push({
+            title: 'Teaching',
+            items: [
+                { title: 'My classes', href: `${routes.portal}/teaching`, icon: School },
+                { title: 'My timetable', href: `${routes.portal}/teaching/timetable`, icon: CalendarClock },
+                { title: 'Class registers', href: `${routes.school}/attendance`, icon: ClipboardCheck, permission: 'attendance.view' },
+                { title: 'Examinations', href: `${routes.school}/examinations`, icon: FileText, permission: 'examinations.view' },
+                { title: 'Calendar', href: `${routes.school}/calendar`, icon: CalendarDays, permission: 'calendar.view' },
+            ],
+        });
+    }
+
+    if (portal?.children?.length) {
+        sections.push({
+            title: portal.children.length === 1 ? 'My child' : 'My children',
+            items: portal.children.map((child) => ({
+                title: child.name,
+                href: `${routes.portal}/children/${child.id}`,
+                icon: GraduationCap,
+            })),
+        });
+    }
+
+    if (portal?.student) {
+        sections.push({ title: 'My school', items: [{ title: 'My record', href: `${routes.portal}/my`, icon: GraduationCap }] });
+    }
+
+    sections.push({
+        title: 'Messages',
+        items: [
+            { title: 'Announcements', href: `${routes.portal}/announcements`, icon: Megaphone },
+            { title: 'Notifications', href: `${routes.portal}/notifications`, icon: Bell },
+        ],
+    });
+    sections.push({ title: 'Account', items: [{ title: 'My account', href: `${routes.portal}/account`, icon: UserCircle }] });
+
+    return sections;
+}

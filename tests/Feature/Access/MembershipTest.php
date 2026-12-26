@@ -66,7 +66,9 @@ it('evaluates a user in each school independently', function () {
     joinSchool($user, $this->fixture['royal'], SchoolRole::Parent);
 
     $this->actingAs($user)->get("{$this->bright}/school")->assertOk();
-    $this->actingAs($user)->get("{$this->royal}/school")->assertForbidden();
+    // Phase 12: a parent has no school dashboard; the school home sends them to their portal instead of a 403 page.
+    $this->actingAs($user)->get("{$this->royal}/school")->assertRedirect("{$this->royal}/portal");
+    $this->actingAs($user)->get("{$this->royal}/school/students")->assertForbidden();
     $this->actingAs($user)->get("{$this->royal}/portal")->assertOk();
 });
 

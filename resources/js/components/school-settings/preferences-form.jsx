@@ -203,6 +203,13 @@ export function PreferencesForm({ category, values, options, action, submitLabel
                         checked={flag('receipt_show_logo')}
                         onChange={(v) => set('receipt_show_logo', v)}
                     />
+                    <Toggle
+                        id="show_fees_to_students"
+                        label="Show fees to students"
+                        description="Students see their own fee balance, invoices and receipts in the student portal. Parents always see their children's fees."
+                        checked={flag('show_fees_to_students')}
+                        onChange={(v) => set('show_fees_to_students', v)}
+                    />
                 </>
             )}
 

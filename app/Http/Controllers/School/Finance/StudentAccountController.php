@@ -4,6 +4,7 @@ namespace App\Http\Controllers\School\Finance;
 
 use App\Enums\Finance\ApprovalStatus;
 use App\Enums\People\StudentStatus;
+use App\Enums\Permission;
 use App\Http\Controllers\Controller;
 use App\Http\Controllers\School\Concerns\PresentsFinance;
 use App\Models\Finance\Discount;
@@ -12,6 +13,7 @@ use App\Models\Finance\FeePayment;
 use App\Models\Finance\StudentScholarship;
 use App\Models\Inventory\InventorySale;
 use App\Models\People\Student;
+use App\Services\Communication\PortalRecipients;
 use App\Services\Finance\FinanceDocuments;
 use App\Services\Finance\StudentAccountService;
 use App\Support\Money;
@@ -78,6 +80,10 @@ class StudentAccountController extends Controller
 
         return Inertia::render('school/finance/accounts/show', [
             'student' => $this->studentBrief($student),
+            // Phase 12: fee reminders go to guardians with portal accounts that receive financial messages.
+            'reminder' => $request->user()->can(Permission::FinanceInvoicesManage->value) ? [
+                'recipients' => app(PortalRecipients::class)->guardians($student, 'receives_financial')->count(),
+            ] : null,
             'summary' => $this->accounts->summary($student),
             'statement' => $this->accounts->statement($student, $dates['from'] ?? null, $dates['to'] ?? null),
             'period' => ['from' => $dates['from'] ?? '', 'to' => $dates['to'] ?? ''],

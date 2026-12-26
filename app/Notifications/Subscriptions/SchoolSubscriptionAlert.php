@@ -2,6 +2,7 @@
 
 namespace App\Notifications\Subscriptions;
 
+use App\Notifications\Channels\SchoolDatabaseChannel;
 use Illuminate\Notifications\Notification;
 
 /**
@@ -23,7 +24,13 @@ class SchoolSubscriptionAlert extends Notification
      */
     public function via(object $notifiable): array
     {
-        return ['database'];
+        // Phase 12: the school-tagged database channel also fills notifications.school_id (the notification centre).
+        return [SchoolDatabaseChannel::class];
+    }
+
+    public function schoolId(): int
+    {
+        return $this->schoolId;
     }
 
     /**

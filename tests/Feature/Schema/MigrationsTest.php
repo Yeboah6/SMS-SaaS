@@ -31,7 +31,10 @@ it('creates every implemented table from a fresh database', function () {
         'discounts', 'scholarships', 'student_scholarships', 'fee_invoices', 'fee_invoice_items', 'fee_payments',
         'fee_payment_allocations', 'fee_refunds', 'fee_checkouts', 'suppliers', 'expense_categories', 'expenses',
         'inventory_categories', 'inventory_items', 'inventory_purchases', 'inventory_purchase_items', 'inventory_sales',
-        'inventory_sale_items', 'inventory_stock_movements', 'finance_attachments'] as $table) {
+        'inventory_sale_items', 'inventory_stock_movements', 'finance_attachments',
+        // Phase 12: portals and communication.
+        'announcements', 'announcement_targets', 'announcement_recipients', 'notification_preferences',
+        'notification_deliveries', 'communication_templates'] as $table) {
         expect(Schema::hasTable($table))->toBeTrue("Missing table {$table}");
     }
 });
@@ -43,11 +46,15 @@ it('does not create future-phase business tables', function () {
     // examination_results, timetable_entries ...). School fees, expenses and the store arrived in Phase 11
     // (fee_invoices, fee_payments, expenses, inventory_items ...), so the designed names they replaced must not appear
     // as competing tables: allocations, receipts and stock live in fee_payment_allocations, fee_payments and
-    // inventory_items.
+    // inventory_items. Phase 12 keeps templates, delivery logs and notices in communication_templates,
+    // notification_deliveries and the existing notifications table, so competing names must not appear either; SMS
+    // messaging belongs to Phase 13.
     foreach (['teachers', 'enrolments', 'subscriptions', 'attendances', 'attendance_records',
         'promotions', 'exams', 'marks', 'results', 'timetables',
         'payment_allocations', 'payment_receipts', 'fee_receipts', 'books', 'book_categories', 'book_stock',
-        'book_stock_movements', 'book_purchases', 'book_sales'] as $table) {
+        'book_stock_movements', 'book_purchases', 'book_sales',
+        'message_templates', 'notification_templates', 'email_templates', 'email_logs', 'notification_logs', 'messages',
+        'sms_messages', 'sms_logs'] as $table) {
         expect(Schema::hasTable($table))->toBeFalse("Unexpected table {$table}");
     }
 });
@@ -76,7 +83,9 @@ it('can roll back every migration and run them all again', function () {
         ->and(Schema::hasTable('examinations'))->toBeFalse()
         ->and(Schema::hasTable('timetable_entries'))->toBeFalse()
         ->and(Schema::hasTable('fee_invoices'))->toBeFalse()
-        ->and(Schema::hasTable('inventory_stock_movements'))->toBeFalse();
+        ->and(Schema::hasTable('inventory_stock_movements'))->toBeFalse()
+        ->and(Schema::hasTable('announcements'))->toBeFalse()
+        ->and(Schema::hasTable('notification_deliveries'))->toBeFalse();
 
     $this->artisan('migrate')->assertSuccessful();
 
@@ -90,5 +99,8 @@ it('can roll back every migration and run them all again', function () {
         ->and(Schema::hasTable('report_cards'))->toBeTrue()
         ->and(Schema::hasColumn('teaching_assignments', 'ended_on'))->toBeTrue()
         ->and(Schema::hasTable('fee_payment_allocations'))->toBeTrue()
-        ->and(Schema::hasTable('inventory_stock_movements'))->toBeTrue();
+        ->and(Schema::hasTable('inventory_stock_movements'))->toBeTrue()
+        ->and(Schema::hasTable('communication_templates'))->toBeTrue()
+        ->and(Schema::hasColumn('notifications', 'school_id'))->toBeTrue()
+        ->and(Schema::hasColumn('school_invitations', 'purpose'))->toBeTrue();
 });

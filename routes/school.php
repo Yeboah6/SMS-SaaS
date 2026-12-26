@@ -2,6 +2,9 @@
 
 use App\Enums\Onboarding\OnboardingStep;
 use App\Enums\People\StaffCategory;
+use App\Http\Controllers\Communication\AccountController;
+use App\Http\Controllers\Communication\InboxController;
+use App\Http\Controllers\Communication\NotificationController;
 use App\Http\Controllers\School\Academic\AcademicReportController;
 use App\Http\Controllers\School\Academic\CalendarController;
 use App\Http\Controllers\School\Academic\ClassController;
@@ -13,6 +16,9 @@ use App\Http\Controllers\School\AccessController;
 use App\Http\Controllers\School\Attendance\StaffAttendanceController;
 use App\Http\Controllers\School\Attendance\StudentAttendanceController;
 use App\Http\Controllers\School\BillingController;
+use App\Http\Controllers\School\Communication\AnnouncementController;
+use App\Http\Controllers\School\Communication\DeliveryController;
+use App\Http\Controllers\School\Communication\TemplateController;
 use App\Http\Controllers\School\DashboardController;
 use App\Http\Controllers\School\Examinations\ExaminationController;
 use App\Http\Controllers\School\Examinations\ExaminationPaperController;
@@ -26,6 +32,7 @@ use App\Http\Controllers\School\Finance\FeeCategoryController;
 use App\Http\Controllers\School\Finance\FeeCheckoutController;
 use App\Http\Controllers\School\Finance\FeeInvoiceController;
 use App\Http\Controllers\School\Finance\FeePaymentController;
+use App\Http\Controllers\School\Finance\FeeReminderController;
 use App\Http\Controllers\School\Finance\FeeStructureController;
 use App\Http\Controllers\School\Finance\FinanceDashboardController;
 use App\Http\Controllers\School\Finance\FinanceReportController;
@@ -44,6 +51,7 @@ use App\Http\Controllers\School\MemberController;
 use App\Http\Controllers\School\OnboardingController;
 use App\Http\Controllers\School\People\AdmissionController;
 use App\Http\Controllers\School\People\GuardianController;
+use App\Http\Controllers\School\People\PortalAccessController;
 use App\Http\Controllers\School\People\StaffController;
 use App\Http\Controllers\School\People\StudentController;
 use App\Http\Controllers\School\People\StudentImportController;
@@ -57,7 +65,8 @@ use App\Http\Controllers\School\SubscriptionController;
 use App\Services\Configuration\SchoolConfigurationService;
 use Illuminate\Support\Facades\Route;
 
-Route::get('/', DashboardController::class)->middleware('can:school.dashboard.view')->name('dashboard');
+// Phase 12: the controller checks school.dashboard.view itself and sends portal users (teachers, parents, students) to /portal.
+Route::get('/', DashboardController::class)->name('dashboard');
 
 Route::middleware('can:users.manage')->group(function () {
     Route::get('/access', AccessController::class)->name('access.index');
@@ -165,18 +174,25 @@ Route::prefix('students')->name('students.')->group(function () {
         Route::get('/{import}/failed', [StudentImportController::class, 'failed'])->name('failed');
     });
 
-    Route::get('/{student}', [StudentController::class, 'show'])->middleware('can:students.view')->name('show');
+    Route::get('/{student}', [StudentController::class, 'show'])->middleware(['can:students.view', 'student.reach'])->name('show');
     Route::get('/{student}/edit', [StudentController::class, 'edit'])->middleware('can:students.update')->name('edit');
     Route::put('/{student}', [StudentController::class, 'update'])->middleware('can:students.update')->name('update');
     Route::delete('/{student}', [StudentController::class, 'destroy'])->middleware('can:students.delete')->name('destroy');
-    Route::get('/{student}/photo', [StudentController::class, 'photo'])->middleware('can:students.view')->name('photo');
+    Route::get('/{student}/photo', [StudentController::class, 'photo'])->middleware(['can:students.view', 'student.reach'])->name('photo');
     Route::post('/{student}/photo', [StudentController::class, 'uploadPhoto'])->middleware(['can:students.update', 'throttle:20,1'])->name('photo.update');
 
     Route::post('/{student}/enrol', [AdmissionController::class, 'enrol'])->middleware(['can:students.view', 'throttle:60,1'])->name('enrol');
     Route::post('/{student}/class', [AdmissionController::class, 'changeClass'])->middleware('can:students.manage_enrolments')->name('class');
     Route::post('/{student}/status', [AdmissionController::class, 'changeStatus'])->middleware('can:students.change_status')->name('status');
 
-    Route::middleware('can:students.view')->group(function () {
+    // Phase 12: student portal accounts (InvitationService also needs users.manage).
+    Route::middleware('can:students.update')->group(function () {
+        Route::post('/{student}/portal-invitation', [PortalAccessController::class, 'inviteStudent'])->middleware('throttle:10,1')->name('portal.invite');
+        Route::delete('/{student}/portal-access', [PortalAccessController::class, 'unlinkStudent'])->name('portal.unlink');
+    });
+
+    // Phase 12: teachers reach only the students of the classes they teach (StudentReach), whatever the URL.
+    Route::middleware(['can:students.view', 'student.reach'])->group(function () {
         Route::post('/{student}/notes', [StudentRecordController::class, 'storeNote'])->middleware(['can:students.manage_notes', 'throttle:30,1'])->name('notes.store');
         Route::put('/{student}/notes/{note}', [StudentRecordController::class, 'updateNote'])->middleware('can:students.manage_notes')->name('notes.update');
         Route::delete('/{student}/notes/{note}', [StudentRecordController::class, 'destroyNote'])->middleware('can:students.manage_notes')->name('notes.destroy');
@@ -205,6 +221,12 @@ Route::prefix('parents')->name('parents.')->group(function () {
     Route::get('/{guardian}/edit', [GuardianController::class, 'edit'])->middleware('can:parents.update')->name('edit');
     Route::put('/{guardian}', [GuardianController::class, 'update'])->middleware('can:parents.update')->name('update');
     Route::delete('/{guardian}', [GuardianController::class, 'destroy'])->middleware('can:parents.delete')->name('destroy');
+
+    // Phase 12: parent portal accounts (InvitationService also needs users.manage).
+    Route::middleware('can:parents.manage_relationships')->group(function () {
+        Route::post('/{guardian}/portal-invitation', [PortalAccessController::class, 'inviteGuardian'])->middleware('throttle:10,1')->name('portal.invite');
+        Route::delete('/{guardian}/portal-access', [PortalAccessController::class, 'unlinkGuardian'])->name('portal.unlink');
+    });
 });
 
 foreach (['teachers' => StaffCategory::Teaching, 'staff' => StaffCategory::NonTeaching] as $segment => $category) {
@@ -455,6 +477,8 @@ Route::prefix('finance')->name('finance.')->group(function () {
         Route::get('/', [StudentAccountController::class, 'index'])->name('index');
         Route::get('/{student}', [StudentAccountController::class, 'show'])->name('show');
         Route::get('/{student}/statement', [StudentAccountController::class, 'statement'])->middleware('throttle:30,1')->name('statement');
+        // Phase 12: a fee reminder to the student's guardians (at most one per student per day).
+        Route::post('/{student}/remind', FeeReminderController::class)->middleware(['can:finance.invoices.manage', 'throttle:20,1'])->name('remind');
     });
 
     // Discounts and scholarship awards: recorded by finance staff, decided by someone else holding discounts.approve.
@@ -604,4 +628,53 @@ Route::prefix('inventory')->name('inventory.')->group(function () {
         Route::get('/reports', [InventoryReportController::class, 'index'])->name('reports.index');
         Route::get('/reports/{report}', [InventoryReportController::class, 'show'])->name('reports.show');
     });
+});
+
+/*
+| Phase 12: communication. The announcements a member received, their notifications and their own account are open to
+| every member of the school (each page shows only the member's own items). Writing and sending announcements, the
+| message templates and the delivery log each need their own permission.
+*/
+Route::get('/announcements', [InboxController::class, 'index'])->name('inbox.index');
+Route::get('/announcements/{announcement}', [InboxController::class, 'show'])->name('inbox.show');
+
+Route::prefix('notifications')->name('notifications.')->group(function () {
+    Route::get('/', [NotificationController::class, 'index'])->name('index');
+    Route::post('/read-all', [NotificationController::class, 'readAll'])->name('read-all');
+    Route::post('/{notification}/read', [NotificationController::class, 'read'])->name('read');
+});
+
+Route::prefix('account')->name('account.')->group(function () {
+    Route::get('/', [AccountController::class, 'show'])->name('show');
+    Route::put('/profile', [AccountController::class, 'updateProfile'])->name('profile');
+    Route::put('/password', [AccountController::class, 'updatePassword'])->middleware('throttle:6,1')->name('password');
+    Route::put('/preferences', [AccountController::class, 'updatePreferences'])->name('preferences');
+});
+
+Route::prefix('communication')->name('communication.')->group(function () {
+    Route::middleware('can:announcements.manage')->prefix('announcements')->name('announcements.')->group(function () {
+        Route::get('/', [AnnouncementController::class, 'index'])->name('index');
+        Route::get('/create', [AnnouncementController::class, 'create'])->name('create');
+        Route::post('/', [AnnouncementController::class, 'store'])->middleware('throttle:30,1')->name('store');
+        Route::get('/{announcement}', [AnnouncementController::class, 'show'])->name('show');
+        Route::get('/{announcement}/edit', [AnnouncementController::class, 'edit'])->name('edit');
+        Route::put('/{announcement}', [AnnouncementController::class, 'update'])->name('update');
+        Route::delete('/{announcement}', [AnnouncementController::class, 'destroy'])->name('destroy');
+
+        Route::middleware('can:announcements.publish')->group(function () {
+            Route::post('/{announcement}/publish', [AnnouncementController::class, 'publish'])->middleware('throttle:20,1')->name('publish');
+            Route::post('/{announcement}/schedule', [AnnouncementController::class, 'schedule'])->name('schedule');
+            Route::post('/{announcement}/unschedule', [AnnouncementController::class, 'unschedule'])->name('unschedule');
+            Route::post('/{announcement}/archive', [AnnouncementController::class, 'archive'])->name('archive');
+        });
+    });
+
+    Route::middleware('can:communication.templates.manage')->prefix('templates')->name('templates.')->group(function () {
+        Route::get('/', [TemplateController::class, 'index'])->name('index');
+        Route::get('/{template}/edit', [TemplateController::class, 'edit'])->name('edit');
+        Route::put('/{template}', [TemplateController::class, 'update'])->name('update');
+        Route::delete('/{template}', [TemplateController::class, 'destroy'])->name('destroy');
+    });
+
+    Route::get('/deliveries', [DeliveryController::class, 'index'])->middleware('can:communication.deliveries.view')->name('deliveries.index');
 });

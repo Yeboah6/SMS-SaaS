@@ -20,8 +20,8 @@ import { UserMenu } from './user-menu';
 export function AppShell({ brand, navigation, search, children }) {
     const [menuOpen, setMenuOpen] = useState(false);
     const [query, setQuery] = useState('');
-    const { platformNotifications } = usePage().props;
-    const unread = platformNotifications?.unread ?? 0;
+    const { platformNotifications, schoolNotifications } = usePage().props;
+    const unread = (platformNotifications ?? schoolNotifications)?.unread ?? 0;
     const [notificationsOpen, setNotificationsOpen] = useState(false);
     const { appearance, setAppearance, toggle } = useAppearance();
     useFlashToasts();

@@ -6,6 +6,7 @@ use App\Http\Middleware\EnsureAccountIsActive;
 use App\Http\Middleware\EnsureEntitlement;
 use App\Http\Middleware\EnsurePlatformAccess;
 use App\Http\Middleware\EnsureSchoolMembership;
+use App\Http\Middleware\EnsureStudentInReach;
 use App\Http\Middleware\HandleInertiaRequests;
 use App\Http\Middleware\RequirePlatformContext;
 use App\Http\Middleware\RequireSchoolContext;
@@ -68,6 +69,7 @@ return Application::configure(basePath: dirname(__DIR__))
             'school.member' => EnsureSchoolMembership::class,
             'platform.access' => EnsurePlatformAccess::class,
             'entitled' => EnsureEntitlement::class,
+            'student.reach' => EnsureStudentInReach::class,
         ]);
     })
     ->withExceptions(function (Exceptions $exceptions): void {

@@ -58,6 +58,8 @@ enum SchoolRole: string
                 $p::AcademicsAllClasses, $p::StudentsPromote, $p::TeachingAssignmentsManage,
                 $p::StaffAttendanceView, $p::StaffAttendanceRecord, $p::StaffAttendanceCorrect,
                 $p::ExaminationsView, $p::ResultsView, $p::TimetableView, $p::TimetableManage, $p::CalendarView, $p::CalendarManage,
+                // Phase 12: school communication (announcements, message wording, delivery log).
+                $p::AnnouncementsManage, $p::AnnouncementsPublish, $p::CommunicationTemplatesManage, $p::CommunicationDeliveriesView,
             ],
             self::AssistantHeadteacher => [
                 $p::SchoolDashboardView, $p::StudentsView, $p::StudentsUpdate, $p::StudentsChangeStatus, $p::StudentsManageNotes,
@@ -65,6 +67,8 @@ enum SchoolRole: string
                 $p::ClassesView, $p::SubjectsView, $p::AttendanceView, $p::AttendanceCorrect, $p::ExaminationsManage, $p::ReportsView,
                 $p::AcademicsAllClasses, $p::StaffAttendanceView, $p::ExaminationsView, $p::MarksCorrect, $p::ResultsView,
                 $p::ReportCardsRemark, $p::TimetableView, $p::CalendarView,
+                // Phase 12: academic leadership writes and publishes announcements.
+                $p::AnnouncementsManage, $p::AnnouncementsPublish,
             ],
             // Phase 11: the finance work of the school, except approving discounts, scholarship awards and expenses,
             // which stays with the Proprietor and Headteacher (someone other than the person who asked for them).

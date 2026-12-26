@@ -16,6 +16,7 @@ use App\Models\People\Student;
 use App\Models\People\StudentEnrolment;
 use App\Models\People\StudentNote;
 use App\Services\Audit\AuditLogger;
+use App\Services\Authorization\InvitationService;
 use App\Services\People\NumberingService;
 use App\Services\People\PeopleSettings;
 use App\Services\People\ProfilePhotoService;
@@ -61,7 +62,7 @@ class StudentController extends Controller
         ]);
 
         return Inertia::render('school/students/index', [
-            'students' => PaginatedProps::from($this->directory->query($filters)->paginate(config('people.per_page'))->withQueryString(), fn (Student $s) => $this->studentRow($s)),
+            'students' => PaginatedProps::from($this->directory->query($filters, $request->user())->paginate(config('people.per_page'))->withQueryString(), fn (Student $s) => $this->studentRow($s)),
             'filters' => array_map('strval', array_merge(array_fill_keys(StudentDirectory::FILTERS, ''), array_filter($filters, fn ($v) => $v !== null))),
             'options' => $this->placementOptions() + ['statuses' => StudentStatus::options(), 'genders' => Gender::options()],
             'capacity' => $capacity->summary($this->context->schoolOrFail()),
@@ -103,6 +104,8 @@ class StudentController extends Controller
 
         return Inertia::render('school/students/show', [
             'student' => $this->studentDetail($student, $user),
+            // Phase 12: the student portal account, for staff who manage it.
+            'portalAccess' => $user->hasPermissionTo(Permission::StudentsUpdate->value) ? app(InvitationService::class)->portalStatus($student, $user) : null,
             'enrolments' => $student->enrolments->map(fn (StudentEnrolment $e) => $this->enrolmentRow($e))->all(),
             'currentEnrolment' => $student->currentEnrolment ? [
                 'id' => $student->currentEnrolment->public_id,

@@ -8,6 +8,7 @@ use App\Http\Controllers\Controller;
 use App\Http\Controllers\School\Concerns\PresentsPeople;
 use App\Models\People\Guardian;
 use App\Models\People\Student;
+use App\Services\Authorization\InvitationService;
 use App\Services\People\GuardianService;
 use App\Support\PaginatedProps;
 use Illuminate\Http\JsonResponse;
@@ -76,11 +77,13 @@ class GuardianController extends Controller
         return redirect("/school/parents/{$guardian->public_id}")->with('success', 'Parent added.');
     }
 
-    public function show(Guardian $guardian): Response
+    public function show(Request $request, Guardian $guardian, InvitationService $invitations): Response
     {
         $guardian->load('students.currentEnrolment.schoolClass');
 
         return Inertia::render('school/parents/show', [
+            // Phase 12: the parent portal account (invite, pending invitation, remove).
+            'portalAccess' => $invitations->portalStatus($guardian, $request->user()),
             'guardian' => $this->guardianRow($guardian) + $this->fields($guardian) + ['hasAccount' => $guardian->user_id !== null],
             'students' => $guardian->students->map(fn (Student $s) => $this->studentRow($s) + [
                 'relationship' => $s->pivot->relationship,

@@ -16,7 +16,10 @@ use App\Models\Attendance\AttendanceSession;
 use App\Models\Attendance\StudentAttendance;
 use App\Services\Academic\CalendarFeed;
 use App\Services\Academic\TeacherScope;
+use App\Services\Communication\AnnouncementInbox;
 use App\Services\Onboarding\SchoolOnboardingService;
+use App\Services\Portal\PortalAccess;
+use App\Services\Portal\SchoolDashboardSummary;
 use Carbon\CarbonImmutable;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -31,8 +34,16 @@ use Inertia\Response;
  */
 class DashboardController extends Controller
 {
-    public function __invoke(Request $request, SchoolOnboardingService $onboarding, CalendarFeed $feed): Response|RedirectResponse
+    public function __invoke(Request $request, SchoolOnboardingService $onboarding, CalendarFeed $feed, SchoolDashboardSummary $summary, AnnouncementInbox $inbox): Response|RedirectResponse
     {
+        // Phase 12: teachers, parents and students work in the portal. Anyone else without the dashboard is refused, as
+        // the route's can:school.dashboard.view middleware did before.
+        if (! $request->user()->can(Permission::SchoolDashboardView->value)) {
+            abort_unless($request->user()->can(Permission::PortalAccess->value), 403);
+
+            return redirect('/portal');
+        }
+
         $record = $onboarding->current();
         $canSetUp = $request->user()->hasPermissionTo(Permission::SchoolSettingsManage->value);
 
@@ -62,6 +73,10 @@ class DashboardController extends Controller
                 'reminders' => $reminders,
             ],
             'academic' => $this->academic($request, $feed),
+            // Phase 12: people, classes, staff attendance, fees and recent activity, each behind its own permission.
+            'summary' => $summary->build($request->user()),
+            'announcements' => $inbox->recent($request->user(), 4),
+            'financeFocused' => app(PortalAccess::class)->financeFocused($request->user()),
         ]);
     }
 

@@ -243,3 +243,43 @@ Phase 11.1 changed Phase 11 tests that described the removed behaviour. Each cha
 
 It also added the two reviewed refund routes (`refunds/{refund}/confirm` and `/cancel`) to the pinned list in
 `SubscriptionSecurityTest`, with a comment.
+
+## Phase 12 portals and communication tests (Pest, `tests/Feature/Portal`, `tests/Feature/Communication`)
+
+Helpers in `tests/Helpers/Portal.php`:
+
+| Helper | What it sets up |
+|---|---|
+| `portalSchools()` | The Phase 11 `financeSchools()` fixture plus Akosua (guardian of Ama and Yaw) and Kwame (guardian of Kofi), each with a parent account (`parentA`, `parentB`) |
+| `guardianOf()` | A guardian record linked to students, receiving academic and financial messages unless told otherwise |
+| `parentAccount()`, `studentAccount()` | A Parent or Student member whose account the guardian or student record points to, as an accepted portal invitation leaves it |
+| `markedExamination()` | An examination for one class with Mathematics, marks entered and submitted for every student, ready to publish |
+| `teacherOf()` | A teacher account whose staff record is class (or stream) teacher of the student's class, enrolling the student first if needed: the only kind of teacher who reaches a student under Phase 12 |
+
+| Test file | What it covers |
+|---|---|
+| `ParentPortalTest` (7) | Every linked child and nobody else's; parent A refused parent B's child by URL and tab, parent B's receipt and invoice ids (also through parent A's own child), another school's child, an online payment for parent B's child, and the `/school` pages (security test 1); access lost as soon as the link is removed; published results and report cards only; invoices, payments and online payment started only through the provider-hosted checkout (provider faked); payment confirmation sent once to the financial guardians of the paying school; parents edit their own contact details, not the links |
+| `TeacherAndStudentPortalTest` (4) | Teachers sent from `/school` to the portal, which shows their own profile (staff number unchanged) and classes; the timetable page opens; a teacher kept inside their own classes and streams in the portal and in `/school` (security test 3); no unpublished results, and no other class's published results (security test 4); a student sees only their own record, without staff notes, guardians or another student's documents, and fees only when the school allows it (security test 2) |
+| `PortalSecurityTest` (6) | The School Administrator dashboard from real records with no `marks.enter`, `report_cards.remark` or `results.publish`, and the marks and publish URLs still 403 (security test 6); the accountant's workspace without approval rights, the bursar restricted, Phase 11.1 refund rules kept (security test 5); direct URLs refused like the navigation (security test 11); platform and school users kept apart (security test 10); portal invitations link only the record they were sent for, to the address on the record; refusals without permission, email or child |
+| `NotificationCentreTest` (4) | List, unread filter, open (link) and mark one read, mark all read; a link outside the school's own site never offered; nobody else's notices; one account's schools kept apart for notices, children, roles and shared props (security tests 7 and 8); subscription alerts only to the school's own members |
+| `AnnouncementsTest` (4) | Write, preview, publish and archive for one class stream, with audit entries; audiences validated on the server whatever the browser sends (security test 12); announcements kept in their own school (security test 7); a scheduled announcement published once when due |
+| `DeliveryAndPreferencesTest` (7) | Queued email run through the job's middleware inside the school it was written in, recorded as sent only after the mailer accepted it (security test 9); a failing transport recorded as failed, never sent; one delivery per person and channel however often an event repeats; member preferences applied, mandatory categories cannot be switched off; fee reminders once a day to financial guardians, with an audit entry; absence alerts only when the school turns them on; templates plain text with known placeholders, per school, audited |
+
+Phase 12 also changed six earlier test files, each for a reason set out in a comment:
+
+- `tests/Feature/People/StudentRecordsTest.php`: teachers now reach only the students of their own classes. The
+  sensitive-details test uses an admissions officer (who sees every student but not sensitive details) instead of a
+  teacher. The teacher test now expects an empty list and a 404 until the teacher is given the class, and then the
+  student.
+- `tests/Feature/People/NotesAndDocumentsTest.php` (four tests) and `tests/Feature/People/GuardiansTest.php` (one
+  test): the teacher is now a teacher of the student's class (`teacherOf()`), because a teacher of no class reaches no
+  student. All assertions are kept; one more checks that a teacher of no class gets 404.
+- `tests/Feature/Access/MembershipTest.php`: a parent opening `/school` is sent to the portal instead of a 403 page.
+  The test adds that `/school/students` is still 403.
+- `tests/Feature/Subscriptions/SubscriptionSecurityTest.php`: the six parent-portal routes whose addresses mention
+  payments were reviewed and added to the pinned list. They start a provider-hosted school-fee checkout, ask the provider
+  about it, or download the member's own receipt; none marks anything paid or touches a SaaS payment.
+- `tests/Feature/Schema/MigrationsTest.php`: expects the six Phase 12 tables, checks them in the rollback test, and
+  refuses competing names (`message_templates`, `email_logs`, `sms_messages` and others).
+
+`tests/Pest.php` loads the new helpers and refreshes the database for the two new folders.

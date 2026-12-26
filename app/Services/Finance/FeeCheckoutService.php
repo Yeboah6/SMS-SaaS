@@ -9,6 +9,7 @@ use App\Enums\Permission;
 use App\Exceptions\Payments\GatewayException;
 use App\Models\Finance\FeeCheckout;
 use App\Models\Finance\FeeInvoice;
+use App\Models\People\Guardian;
 use App\Models\People\Student;
 use App\Models\User;
 use App\Services\Audit\AuditLogger;
@@ -18,6 +19,7 @@ use App\Services\Payments\PaymentGatewayManager;
 use App\Services\People\AuthorizesActions;
 use App\Services\Tenancy\SchoolContext;
 use App\Support\Money;
+use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
@@ -85,12 +87,41 @@ class FeeCheckoutService
     {
         $this->authorize($actor, Permission::FinancePaymentsRecord);
 
+        $student = Student::query()->where('public_id', $data['student_id'])->first()
+            ?? throw ValidationException::withMessages(['student_id' => 'Choose a student of this school.']);
+
+        return $this->begin($actor, $student, $data, $callbackUrl);
+    }
+
+    /**
+     * Phase 12. A parent pays their own child's invoices from the parent portal. The same provider-hosted checkout and
+     * verification as start(): the payment is recorded only after the provider confirms it (callback or webhook), with
+     * the reference, amount and currency checked. The caller must already have established that the student is the
+     * guardian's own child (PortalAccess::child); this checks the link again.
+     *
+     * @param  array{provider: string, email: string, allocations: array<int, array{invoice_id: string, amount: string}>}  $data
+     */
+    public function startForGuardian(User $guardian, Student $student, array $data, string $callbackUrl): FeeCheckout
+    {
+        $linked = Guardian::query()->where('user_id', $guardian->getKey())
+            ->whereHas('students', fn ($q) => $q->whereKey($student->getKey()))->exists();
+
+        if (! $linked) {
+            throw new AuthorizationException('You can only pay for your own children.');
+        }
+
+        return $this->begin($guardian, $student, $data, $callbackUrl);
+    }
+
+    /**
+     * @param  array<string, mixed>  $data
+     */
+    private function begin(User $actor, Student $student, array $data, string $callbackUrl): FeeCheckout
+    {
         if (! in_array($data['provider'], array_column($this->providers(), 'value'), true)) {
             throw ValidationException::withMessages(['provider' => 'Online payment with this provider is not available for this school.']);
         }
 
-        $student = Student::query()->where('public_id', $data['student_id'])->first()
-            ?? throw ValidationException::withMessages(['student_id' => 'Choose a student of this school.']);
         $currency = $this->settings->currency();
         $open = FeeInvoice::query()->where('student_id', $student->getKey())->open()->get()->keyBy('public_id');
         $total = Money::zero($currency);

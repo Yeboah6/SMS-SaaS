@@ -159,6 +159,42 @@ class ResultsQuery
             ->with(['subject:id,name', 'schoolClass:id,name', 'stream:id,name'])
             ->get()
             ->filter(fn (ExaminationResult $r) => $scope->covers((int) $r->school_class_id, $r->class_stream_id ? (int) $r->class_stream_id : null, null, true));
+
+        return $this->byExamination($results);
+    }
+
+    /**
+     * Phase 12: a student's published results for the parent and student portals. Only current (not withdrawn)
+     * publications are read; there is no teacher scope here, so callers must first establish that the viewer is the
+     * student or one of the student's linked guardians (PortalAccess). Positions are left out unless the school shows
+     * them (academic setting show_positions).
+     *
+     * @return array<int, array<string, mixed>>
+     */
+    public function forLearner(Student $student, bool $positions = false): array
+    {
+        $current = ResultPublication::query()->whereNull('withdrawn_at')->pluck('id');
+
+        $results = ExaminationResult::query()->whereIn('result_publication_id', $current->all() ?: [0])
+            ->where('student_id', $student->getKey())
+            ->with(['subject:id,name', 'schoolClass:id,name', 'stream:id,name'])
+            ->get();
+
+        return array_map(function (array $exam) use ($positions) {
+            if (! $positions) {
+                $exam['subjects'] = array_map(fn (array $row) => array_merge($row, ['position' => null]), $exam['subjects']);
+            }
+
+            return $exam;
+        }, $this->byExamination($results));
+    }
+
+    /**
+     * @param  Collection<int, ExaminationResult>  $results
+     * @return array<int, array<string, mixed>>
+     */
+    private function byExamination(Collection $results): array
+    {
         $examinations = Examination::query()->whereIn('id', $results->pluck('examination_id')->unique()->all() ?: [0])
             ->with(['term:id,name', 'academicYear:id,name'])->get()->keyBy('id');
 

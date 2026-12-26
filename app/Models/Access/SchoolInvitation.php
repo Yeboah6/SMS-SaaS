@@ -2,6 +2,7 @@
 
 namespace App\Models\Access;
 
+use App\Enums\InvitationPurpose;
 use App\Enums\InvitationStatus;
 use App\Models\Concerns\BelongsToSchool;
 use App\Models\Platform\School;
@@ -41,6 +42,7 @@ class SchoolInvitation extends Model
     {
         return [
             'status' => InvitationStatus::class,
+            'purpose' => InvitationPurpose::class,
             'expires_at' => 'datetime',
             'accepted_at' => 'datetime',
             'revoked_at' => 'datetime',

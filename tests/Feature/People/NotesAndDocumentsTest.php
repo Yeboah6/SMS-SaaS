@@ -28,7 +28,10 @@ function showProps($test, User $user): array
 }
 
 it('shows each note only to the people its visibility allows', function () {
-    $teacher = schoolManager($this->bright, SchoolRole::Teacher);
+    // Phase 12: teachers reach only the students of their own classes, so the teacher teaches this student's class; a
+    // teacher of no class does not reach the student at all.
+    $this->actingAs(schoolManager($this->bright, SchoolRole::Teacher))->get($this->url)->assertNotFound();
+    $teacher = teacherOf($this->bright, $this->manager, $this->student);
     $accountant = schoolManager($this->bright, SchoolRole::Accountant);
 
     foreach (['general', 'academic', 'restricted'] as $visibility) {
@@ -53,7 +56,8 @@ it('shows each note only to the people its visibility allows', function () {
 });
 
 it('keeps every edit as a revision, soft deletes notes and never logs their content', function () {
-    $teacher = schoolManager($this->bright, SchoolRole::Teacher);
+    // Phase 12: both teachers teach this student's class (class teacher, then stream teacher).
+    $teacher = teacherOf($this->bright, $this->manager, $this->student);
     $this->actingAs($teacher)->post("{$this->url}/notes", ['title' => 'Reading', 'body' => 'Struggles with phonics', 'category' => 'academic', 'visibility' => 'academic'])
         ->assertSessionHasNoErrors();
     $note = inSchool($this->bright, fn () => StudentNote::query()->sole());
@@ -70,7 +74,7 @@ it('keeps every edit as a revision, soft deletes notes and never logs their cont
         ->and(DB::table('student_note_revisions')->value('body'))->not->toContain('phonics');
 
     // Another teacher can read the note but only its author or an administrator may change it.
-    $this->actingAs(schoolManager($this->bright, SchoolRole::Teacher))->delete("{$this->url}/notes/{$note->public_id}")->assertForbidden();
+    $this->actingAs(teacherOf($this->bright, $this->manager, $this->student))->delete("{$this->url}/notes/{$note->public_id}")->assertForbidden();
 
     $this->actingAs($teacher)->delete("{$this->url}/notes/{$note->public_id}")->assertSessionHasNoErrors();
     $deleted = inSchool($this->bright, fn () => StudentNote::withTrashed()->sole());
@@ -103,8 +107,8 @@ it('stores documents privately in the school\'s folder and serves them only thro
     $this->post("{$this->url}/documents", ['type' => 'other', 'title' => 'Script', 'file' => UploadedFile::fake()->create('run.exe', 10, 'application/x-msdownload')])->assertSessionHasErrors('file');
     $this->post("{$this->url}/documents", ['type' => 'other', 'title' => 'Big', 'file' => UploadedFile::fake()->create('big.pdf', 6000, 'application/pdf')])->assertSessionHasErrors('file');
 
-    // Teachers may download ordinary documents but not upload or delete them.
-    $teacher = schoolManager($this->bright, SchoolRole::Teacher);
+    // Teachers may download ordinary documents but not upload or delete them (Phase 12: a teacher of the student's class).
+    $teacher = teacherOf($this->bright, $this->manager, $this->student);
     $this->actingAs($teacher)->get("{$this->url}/documents/{$document->public_id}")->assertOk();
     $this->post("{$this->url}/documents", ['type' => 'other', 'title' => 'x', 'file' => UploadedFile::fake()->create('a.pdf', 10, 'application/pdf')])->assertForbidden();
     $this->delete("{$this->url}/documents/{$document->public_id}")->assertForbidden();
@@ -119,7 +123,8 @@ it('stores documents privately in the school\'s folder and serves them only thro
 
 it('shows medical documents only to holders of students.view_sensitive', function () {
     $medical = inSchool($this->bright, fn () => app(SchoolDocumentService::class)->upload($this->manager, $this->student, DocumentType::Medical, 'Asthma plan', UploadedFile::fake()->create('plan.pdf', 20, 'application/pdf')));
-    $teacher = schoolManager($this->bright, SchoolRole::Teacher);
+    // Phase 12: a teacher of the student's class (teachers reach only their own classes).
+    $teacher = teacherOf($this->bright, $this->manager, $this->student);
 
     expect(collect(showProps($this, $this->manager)['documents'])->pluck('title')->all())->toBe(['Asthma plan'])
         ->and(showProps($this, $teacher)['documents'])->toBe([]);

@@ -17,6 +17,7 @@ use App\Models\People\StudentEnrolment;
 use App\Models\Platform\School;
 use App\Models\User;
 use App\Services\Audit\AuditLogger;
+use App\Services\Communication\FamilyMessages;
 use App\Services\People\AuthorizesActions;
 use App\Services\Subscriptions\CapacityService;
 use App\Services\Tenancy\SchoolContext;
@@ -139,6 +140,12 @@ class EnrolmentService
             'enrolled_on' => $enrolledOn->toDateString(),
             'reason' => $placement['reason'] ?? null,
         ], actor: $actor);
+
+        // Phase 12: a notice to guardians who already use the parent portal (for example for a sibling).
+        if (! $returning) {
+            $messages = app(FamilyMessages::class);
+            $messages->afterCommit(fn () => $messages->admitted($student, $enrolment));
+        }
 
         return $enrolment;
     }

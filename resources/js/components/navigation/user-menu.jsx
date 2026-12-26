@@ -21,9 +21,10 @@ function initials(name) {
 }
 
 export function UserMenu() {
-    const { auth } = usePage().props;
+    const { auth, tenant, portal } = usePage().props;
     const user = auth.user;
-    const { roles } = useAuthorization();
+    const { roles, can } = useAuthorization();
+    const inSchool = tenant?.context === 'school';
 
     if (!user) {
         return null;
@@ -45,15 +46,28 @@ export function UserMenu() {
                     {roles.length > 0 && <p className="mt-1 truncate font-normal text-primary">{roles.join(', ')}</p>}
                 </DropdownMenuLabel>
                 <DropdownMenuSeparator />
-                <DropdownMenuItem asChild>
-                    <Link href={routes.platform}>Platform administration</Link>
-                </DropdownMenuItem>
-                <DropdownMenuItem asChild>
-                    <Link href={routes.school}>School administration</Link>
-                </DropdownMenuItem>
-                <DropdownMenuItem asChild>
-                    <Link href={routes.portal}>Portal</Link>
-                </DropdownMenuItem>
+                {/* Phase 12: only the areas of the current site the member can open (the platform has its own address). */}
+                {inSchool ? (
+                    <>
+                        {can('school.dashboard.view') && (
+                            <DropdownMenuItem asChild>
+                                <Link href={routes.school}>School administration</Link>
+                            </DropdownMenuItem>
+                        )}
+                        {can('portal.access') && (
+                            <DropdownMenuItem asChild>
+                                <Link href={routes.portal}>Portal</Link>
+                            </DropdownMenuItem>
+                        )}
+                        <DropdownMenuItem asChild>
+                            <Link href={`${portal?.usesPortal ? routes.portal : routes.school}/account`}>My account</Link>
+                        </DropdownMenuItem>
+                    </>
+                ) : (
+                    <DropdownMenuItem asChild>
+                        <Link href={routes.platform}>Platform administration</Link>
+                    </DropdownMenuItem>
+                )}
                 <DropdownMenuSeparator />
                 <DropdownMenuItem onSelect={() => router.post(routes.logout)}>
                     <LogOut />

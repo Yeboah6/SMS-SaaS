@@ -7,6 +7,7 @@ use App\Enums\People\StudentStatus;
 use App\Enums\Permission;
 use App\Models\People\Student;
 use App\Models\User;
+use App\Services\Academic\StudentReach;
 use App\Services\People\AuthorizesActions;
 use App\Support\Spreadsheet\SpreadsheetWriter;
 use Illuminate\Database\Eloquent\Builder;
@@ -23,9 +24,11 @@ class StudentDirectory
     public const FILTERS = ['search', 'status', 'class', 'stream', 'gender', 'year'];
 
     /**
+     * Phase 12: with a viewer, only the students they may open (StudentReach: teachers see their own classes).
+     *
      * @param  array<string, mixed>  $filters
      */
-    public function query(array $filters): Builder
+    public function query(array $filters, ?User $viewer = null): Builder
     {
         $search = trim((string) ($filters['search'] ?? ''));
         $enrolmentFilter = fn (Builder $q) => $q
@@ -33,7 +36,13 @@ class StudentDirectory
             ->when($filters['class'] ?? null, fn ($q, $class) => $q->where('school_class_id', $class))
             ->when($filters['stream'] ?? null, fn ($q, $stream) => $q->where('class_stream_id', $stream));
 
-        return Student::query()
+        $students = Student::query();
+
+        if ($viewer !== null) {
+            app(StudentReach::class)->restrict($viewer, $students);
+        }
+
+        return $students
             ->with(['currentEnrolment.schoolClass:id,name,code', 'currentEnrolment.stream:id,name'])
             ->when($search !== '', fn (Builder $q) => $q->where(function (Builder $q) use ($search) {
                 $like = '%'.addcslashes($search, '%_\\').'%';
@@ -68,8 +77,8 @@ class StudentDirectory
             array_push($headings, 'Date of birth', 'Phone', 'Email', 'City', 'Region', 'Primary guardian', 'Guardian phone');
         }
 
-        $rows = function () use ($filters, $sensitive) {
-            foreach ($this->query($filters)->with('guardians')->lazy(500) as $student) {
+        $rows = function () use ($filters, $sensitive, $actor) {
+            foreach ($this->query($filters, $actor)->with('guardians')->lazy(500) as $student) {
                 $enrolment = $student->currentEnrolment;
                 $row = [
                     $student->admission_number, $student->first_name, $student->middle_name, $student->last_name,
@@ -87,7 +96,7 @@ class StudentDirectory
             }
         };
 
-        $count = $this->query($filters)->count();
+        $count = $this->query($filters, $actor)->count();
 
         return ['path' => SpreadsheetWriter::write($format, $headings, $rows()), 'count' => $count, 'sensitive' => $sensitive];
     }
