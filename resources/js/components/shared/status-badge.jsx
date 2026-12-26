@@ -108,6 +108,15 @@ const variants = {
     queued: 'warning',
     sent: 'success',
     archived: 'muted',
+    // SMS, storage and add-ons (Phase 13). "submitted" (accepted by the provider) keeps its earlier colour; delivery
+    // is shown separately from the provider's report.
+    sending: 'warning',
+    delivered: 'success',
+    undelivered: 'danger',
+    ok: 'success',
+    warning: 'warning',
+    full: 'danger',
+    unlimited: 'default',
 };
 
 /** Coloured pill for any lifecycle or priority value. */

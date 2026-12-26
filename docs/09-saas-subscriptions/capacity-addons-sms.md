@@ -40,4 +40,7 @@ Tables `sms_wallets` (one per school, cached balance) and `sms_wallet_transactio
 - Allocation is tied to the school's **academic term** (Phase 2 calendar), once per term: a generated column and unique index on `(school_id, allowance_term_id)` make a second allocation for the same term impossible, even under concurrency.
 - `subscriptions:allocate-sms` (daily) and subscription activation allocate for the school's current term when the subscription grants access. **Monthly renewals never allocate**: renewals don't call the allocator, and the term key prevents repeats.
 - Outcomes: `allocated`, `already_allocated`, `not_entitled`, `not_configured` (no allowance or no current term), `trial_excluded`.
-- Sending SMS is a later phase; it must call `SmsWalletService::consume()` (which refuses when the balance is insufficient).
+- Sending SMS arrived in Phase 13: texts are charged with `SmsWalletService::consume()` when handed to the provider
+  (included credits first), failed texts get a `refund` entry, and the wallet tracks included and purchased credits
+  apart. Phase 13 also added the allowance expiry and trial policy, audited platform adjustments and storage quotas.
+  See [docs/16-sms-storage-and-addons](../16-sms-storage-and-addons/README.md).

@@ -22,6 +22,7 @@ export default function AddonShow({ addon, priceKeys, purchases, blockSize, can 
         description: addon.description ?? '',
         sort_order: String(addon.sortOrder),
         unit_quantity: addon.unitQuantity?.toString() ?? '',
+        max_per_purchase: addon.maxPerPurchase?.toString() ?? '',
     });
     const prices = useForm(Object.fromEntries(priceKeys.map((key) => [key, addon.prices[key] ?? ''])));
 
@@ -129,6 +130,18 @@ export default function AddonShow({ addon, priceKeys, purchases, blockSize, can 
                                 <InputError message={details.errors.unit_quantity} />
                             </div>
                         )}
+                        <div className="space-y-1">
+                            <Label htmlFor="addon-max">Most per request (optional)</Label>
+                            <Input
+                                id="addon-max"
+                                inputMode="numeric"
+                                placeholder="No limit below 1000"
+                                disabled={readOnly}
+                                value={details.data.max_per_purchase}
+                                onChange={(e) => details.setData('max_per_purchase', e.target.value)}
+                            />
+                            <InputError message={details.errors.max_per_purchase} />
+                        </div>
                         <div className="space-y-1">
                             <Label htmlFor="addon-description">Description</Label>
                             <textarea

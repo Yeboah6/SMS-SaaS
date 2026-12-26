@@ -125,6 +125,12 @@ enum Permission: string
     case AnnouncementsPublish = 'announcements.publish';
     case CommunicationTemplatesManage = 'communication.templates.manage';
     case CommunicationDeliveriesView = 'communication.deliveries.view';
+    // School: SMS and storage (Phase 13). sms.view: balance, allowance, usage and delivery reports (no message text);
+    // sms.send: bulk SMS (preview, confirm) and the text of sent messages; storage.view: storage usage.
+    // Buying SMS credits, storage or other add-ons uses the existing subscription.manage and subscription.pay.
+    case SmsView = 'sms.view';
+    case SmsSend = 'sms.send';
+    case StorageView = 'storage.view';
 
     // Platform
     case PlatformDashboardView = 'platform.dashboard.view';
@@ -151,6 +157,10 @@ enum Permission: string
     // Platform: payments and billing (Phase 7). platform.billing.manage (Phase 5) covers reconciliation and provider settings.
     case PlatformBillingView = 'platform.billing.view';
     case PlatformBillingRefund = 'platform.billing.refund';
+    // Platform: SMS (Phase 13). view: usage, wallets and reconciliation; manage: providers and their credentials, the SMS
+    // policy, wallet adjustments and reconciliation actions. The add-on catalogue stays with platform.plans.manage.
+    case PlatformSmsView = 'platform.sms.view';
+    case PlatformSmsManage = 'platform.sms.manage';
 
     /**
      * Baseline permissions every member may hold and hand out (they do not make a role "higher" than another).

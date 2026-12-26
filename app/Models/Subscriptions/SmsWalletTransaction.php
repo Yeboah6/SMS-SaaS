@@ -31,6 +31,7 @@ class SmsWalletTransaction extends Model
         return [
             'type' => SmsTransactionType::class,
             'credits' => 'integer',
+            'included_credits' => 'integer',
             'balance_after' => 'integer',
             'expires_at' => 'datetime',
         ];

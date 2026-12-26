@@ -12,7 +12,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 
 /** An add-on in the platform catalogue. Not school-owned. Changes go through AddonCatalogueService. */
-#[Fillable(['code', 'name', 'description', 'type', 'unit_quantity', 'sort_order', 'is_active'])]
+#[Fillable(['code', 'name', 'description', 'type', 'unit_quantity', 'max_per_purchase', 'sort_order', 'is_active'])]
 class Addon extends Model
 {
     use HasUlids;
@@ -38,6 +38,7 @@ class Addon extends Model
         return [
             'type' => AddonType::class,
             'unit_quantity' => 'integer',
+            'max_per_purchase' => 'integer',
             'sort_order' => 'integer',
             'is_active' => 'boolean',
         ];

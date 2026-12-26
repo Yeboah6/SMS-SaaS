@@ -2,16 +2,20 @@
 
 namespace App\Services\Subscriptions;
 
+use App\Enums\Payments\InvoiceStatus;
 use App\Enums\Subscriptions\AddonType;
+use App\Enums\Subscriptions\BillingActionStatus;
 use App\Enums\Subscriptions\BillingActionType;
 use App\Enums\Subscriptions\FulfilmentStatus;
 use App\Enums\Subscriptions\SubscriptionAddonStatus;
 use App\Enums\Subscriptions\SubscriptionEventType;
 use App\Enums\Subscriptions\SubscriptionStatus;
+use App\Models\Payments\Invoice;
 use App\Models\Platform\School;
 use App\Models\Subscriptions\Addon;
 use App\Models\Subscriptions\SchoolSubscription;
 use App\Models\Subscriptions\SubscriptionAddon;
+use App\Models\Subscriptions\SubscriptionBillingAction;
 use App\Models\User;
 use App\Services\Audit\AuditLogger;
 use App\Services\Tenancy\SchoolContext;
@@ -58,6 +62,17 @@ class AddonPurchaseService
 
             if ($addon->type->hasUnits() && ! $addon->unit_quantity) {
                 throw ValidationException::withMessages(['addon' => 'This add-on is not fully configured yet.']);
+            }
+
+            if ($addon->max_per_purchase !== null && $quantity > $addon->max_per_purchase) {
+                throw ValidationException::withMessages(['quantity' => "At most {$addon->max_per_purchase} of this add-on can be bought at a time."]);
+            }
+
+            // One open request per add-on: a second click, a second tab or a retried form must not create a second
+            // invoice for the same thing. The school pays or withdraws the open request first. The subscription row
+            // is locked (SubscriptionLocks), so two concurrent requests cannot both pass this check.
+            if ($this->openRequest($subscription, $addon) !== null) {
+                throw ValidationException::withMessages(['addon' => 'An earlier request for this add-on is still awaiting payment. Pay or withdraw it first.']);
             }
 
             $unitPrice = $this->prices->requireAddon($addon, $subscription->billing_frequency);
@@ -110,6 +125,50 @@ class AddonPurchaseService
         ], $school, $actor);
 
         return $purchase;
+    }
+
+    /**
+     * Withdraws an unpaid add-on request: its billing action and invoice are cancelled (BillingActionObserver). A
+     * request with a payment in progress at the provider cannot be withdrawn here; the payment is verified first.
+     */
+    public function withdraw(User $actor, School $school, SubscriptionAddon $purchase): void
+    {
+        Gate::forUser($actor)->authorize('manage', [SchoolSubscription::class, $school]);
+
+        $this->locks->run($school, function (?SchoolSubscription $subscription) use ($actor, $school, $purchase) {
+            $purchase = SubscriptionAddon::query()->forSchool($school)->whereKey($purchase->getKey())->lockForUpdate()->firstOrFail();
+            $action = $purchase->billing_action_id
+                ? SubscriptionBillingAction::query()->forSchool($school)->whereKey($purchase->billing_action_id)->lockForUpdate()->first()
+                : null;
+
+            if ($subscription === null || $purchase->status !== SubscriptionAddonStatus::PendingPayment || $action?->status !== BillingActionStatus::Pending) {
+                throw ValidationException::withMessages(['addon' => 'Only an add-on request that is still awaiting payment can be withdrawn.']);
+            }
+
+            $invoice = Invoice::query()->forSchool($school)->where('subscription_billing_action_id', $action->getKey())->first();
+
+            if ($invoice?->status === InvoiceStatus::Pending) {
+                throw ValidationException::withMessages(['addon' => 'A payment for this request is in progress. Check the payment status before withdrawing it.']);
+            }
+
+            $this->billing->cancel($action, 'Withdrawn by the school');
+            $purchase->forceFill(['status' => SubscriptionAddonStatus::Cancelled, 'cancelled_at' => now()])->save();
+            $this->history->record($subscription, SubscriptionEventType::AddonWithdrawn, ['subscription_addon' => $purchase->public_id, 'billing_action' => $action->reference], $actor);
+        });
+
+        $this->audit->record(($this->context->hasSchool() ? '' : 'platform.').'subscription.addon_withdrawn', $purchase, [
+            'addon' => $purchase->addon_snapshot['code'] ?? null, 'quantity' => $purchase->quantity,
+        ], $school, $actor);
+    }
+
+    /** The add-on request of this subscription that is still waiting to be paid, if any. */
+    public function openRequest(SchoolSubscription $subscription, Addon $addon): ?SubscriptionAddon
+    {
+        return SubscriptionAddon::query()->forSchool($subscription->school_id)
+            ->where('addon_id', $addon->getKey())
+            ->where('status', SubscriptionAddonStatus::PendingPayment->value)
+            ->whereHas('billingAction', fn ($q) => $q->where('status', BillingActionStatus::Pending->value))
+            ->first();
     }
 
     /**

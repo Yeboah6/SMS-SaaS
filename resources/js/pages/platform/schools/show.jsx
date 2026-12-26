@@ -6,6 +6,7 @@ import { EmptyState } from '@/components/shared/empty-state';
 import { InputError } from '@/components/shared/input-error';
 import { PageHeader } from '@/components/shared/page-header';
 import { PendingPanel } from '@/components/shared/pending-panel';
+import { formatBytes } from '@/components/sms/panels';
 import { StatusBadge } from '@/components/shared/status-badge';
 import { EntitlementsPanel, SubscriptionOverview } from '@/components/subscriptions/panels';
 import { PlanRequestDialog } from '@/components/subscriptions/plan-request-dialog';
@@ -364,8 +365,64 @@ export default function SchoolShow({ school, domains, details, activity, subscri
             {tab === 'Usage' && (
                 <div className="grid gap-4 md:grid-cols-3">
                     <PendingPanel title="Active students" message={usage.students.message} phase="Student management" />
-                    <PendingPanel title="Storage" message={usage.storage.message} phase="Later phase" />
-                    <PendingPanel title="SMS" message={usage.sms.message} phase="Phase 13" />
+                    {usage.storage.available ? (
+                        <section className="panel">
+                            <div className="flex items-center justify-between">
+                                <h2 className="panel-title">Storage</h2>
+                                <Button asChild variant="ghost" size="sm" className="text-primary">
+                                    <Link href={`/platform/storage?search=${encodeURIComponent(school.name)}`}>All schools</Link>
+                                </Button>
+                            </div>
+                            <div className="mt-3 space-y-3 text-xs">
+                                <div className="flex items-center justify-between">
+                                    <span>Used</span>
+                                    <b>{formatBytes(usage.storage.usedBytes)}</b>
+                                </div>
+                                <div className="flex items-center justify-between">
+                                    <span>Quota</span>
+                                    <b>{usage.storage.quotaBytes === null ? 'No limit' : formatBytes(usage.storage.quotaBytes)}</b>
+                                </div>
+                                <div className="flex items-center justify-between">
+                                    <span>Files</span>
+                                    <b>{usage.storage.files}</b>
+                                </div>
+                            </div>
+                        </section>
+                    ) : (
+                        <PendingPanel title="Storage" message={usage.storage.message} phase="Access" />
+                    )}
+                    {usage.sms.available ? (
+                        <section className="panel">
+                            <div className="flex items-center justify-between">
+                                <h2 className="panel-title">SMS</h2>
+                                <Button asChild variant="ghost" size="sm" className="text-primary">
+                                    <Link href={`/platform/sms/schools/${school.publicId}`}>Wallet</Link>
+                                </Button>
+                            </div>
+                            <div className="mt-3 space-y-3 text-xs">
+                                <div className="flex items-center justify-between">
+                                    <span>Credits</span>
+                                    <b>{usage.sms.balance}</b>
+                                </div>
+                                <div className="flex items-center justify-between">
+                                    <span>Included / purchased</span>
+                                    <b>
+                                        {usage.sms.includedRemaining} / {usage.sms.purchasedRemaining}
+                                    </b>
+                                </div>
+                                <div className="flex items-center justify-between">
+                                    <span>Texts, last 30 days</span>
+                                    <b>{usage.sms.messages30d}</b>
+                                </div>
+                                <div className="flex items-center justify-between">
+                                    <span>Credits used, last 30 days</span>
+                                    <b>{usage.sms.credits30d}</b>
+                                </div>
+                            </div>
+                        </section>
+                    ) : (
+                        <PendingPanel title="SMS" message={usage.sms.message} phase="Access" />
+                    )}
                 </div>
             )}
 

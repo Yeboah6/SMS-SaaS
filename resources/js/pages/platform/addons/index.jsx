@@ -16,14 +16,19 @@ export default function AddonsIndex({ addons, blockSize, can }) {
                 description={`Extra student capacity (blocks of ${blockSize}), SMS top-ups, storage and services schools can add to their plan.`}
                 breadcrumbs={[{ title: 'Platform' }, { title: 'Usage and add-ons' }]}
                 actions={
-                    can.manage && (
-                        <Button asChild>
-                            <Link href="/platform/addons/create">
-                                <Plus />
-                                New add-on
-                            </Link>
+                    <div className="flex flex-wrap gap-2">
+                        <Button asChild variant="outline">
+                            <Link href="/platform/addons/purchases">Purchases</Link>
                         </Button>
-                    )
+                        {can.manage && (
+                            <Button asChild>
+                                <Link href="/platform/addons/create">
+                                    <Plus />
+                                    New add-on
+                                </Link>
+                            </Button>
+                        )}
+                    </div>
                 }
             />
 

@@ -12,6 +12,7 @@ use App\Models\Subscriptions\SchoolSubscription;
 use App\Models\Subscriptions\SmsWalletTransaction;
 use App\Models\User;
 use App\Services\Audit\AuditLogger;
+use App\Services\Sms\SmsSettings;
 use App\Services\Tenancy\SchoolContext;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Facades\Log;
@@ -19,6 +20,10 @@ use Illuminate\Support\Facades\Log;
 /**
  * The included SMS allowance is allocated once per school and ACADEMIC TERM, never per billing period: a monthly renewal
  * does not touch it. The database refuses a second allowance row for the same school and term.
+ *
+ * Phase 13: whether trials receive it is part of the platform SMS policy (SmsSettings), and so is what happens to an
+ * unused allowance: kept ("carry_over", the Phase 6 behaviour) or expired once its term is no longer the school's
+ * active term ("term_end"), which expireDue() does before new allowances are allocated.
  */
 class SmsAllowanceService
 {
@@ -28,6 +33,7 @@ class SmsAllowanceService
         private readonly SmsWalletService $wallet,
         private readonly SubscriptionHistory $history,
         private readonly AuditLogger $audit,
+        private readonly SmsSettings $settings,
     ) {}
 
     /**
@@ -45,7 +51,7 @@ class SmsAllowanceService
             return 'not_entitled';
         }
 
-        if ($subscription->status === SubscriptionStatus::Trial && ! config('subscriptions.sms.allowance_during_trial')) {
+        if ($subscription->status === SubscriptionStatus::Trial && ! $this->settings->get('allowance_during_trial')) {
             return 'trial_excluded';
         }
 
@@ -82,6 +88,44 @@ class SmsAllowanceService
         return 'allocated';
     }
 
+    /**
+     * Phase 13 ("term_end" policy). Expires what is left of every allowance whose term is no longer active. Each
+     * allowance expires once (the expiry entry's reference). Returns the number of allowances that had credits left.
+     */
+    public function expireDue(): int
+    {
+        $count = 0;
+
+        $this->context->runAsPlatform(function () use (&$count): void {
+            SmsWalletTransaction::query()->withoutSchoolScope()
+                ->where('type', SmsTransactionType::Allowance->value)
+                ->whereNotNull('academic_term_id')
+                ->whereNotExists(fn ($q) => $q->from('sms_wallet_transactions as e')->whereColumn('e.school_id', 'sms_wallet_transactions.school_id')
+                    ->whereRaw("e.reference = CONCAT('expiry:', sms_wallet_transactions.id)"))
+                ->whereExists(fn ($q) => $q->from('academic_terms as t')->whereColumn('t.id', 'sms_wallet_transactions.academic_term_id')
+                    ->where('t.status', '!=', AcademicStatus::Active->value))
+                ->orderBy('id')
+                ->each(function (SmsWalletTransaction $allowance) use (&$count): void {
+                    $school = School::query()->find($allowance->school_id);
+
+                    if ($school === null) {
+                        return;
+                    }
+
+                    $entry = $this->wallet->expireAllowance($school, $allowance);
+
+                    if ($entry !== null && $entry->credits < 0) {
+                        $count++;
+                        $this->audit->record('platform.subscription.sms_allowance_expired', $entry, [
+                            'credits' => -$entry->credits, 'allowance' => $allowance->getKey(), 'academic_term_id' => $allowance->academic_term_id,
+                        ], $school);
+                    }
+                });
+        });
+
+        return $count;
+    }
+
     public function allocated(School $school, AcademicTerm $term): bool
     {
         return SmsWalletTransaction::query()->forSchool($school)
@@ -98,6 +142,11 @@ class SmsAllowanceService
     public function allocateDue(): array
     {
         $results = [];
+
+        if ($this->settings->allowanceExpires()) {
+            $expired = $this->expireDue();
+            $expired > 0 && $results['expired'] = $expired;
+        }
 
         $this->context->runAsPlatform(function () use (&$results): void {
             AcademicTerm::query()->withoutSchoolScope()->where('status', AcademicStatus::Active->value)->with('school')

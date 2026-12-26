@@ -37,6 +37,7 @@ class AddonCatalogueService
             'description' => $data['description'] ?? null,
             'type' => $type,
             'unit_quantity' => $this->unitQuantity($type, $data['unit_quantity'] ?? null),
+            'max_per_purchase' => $data['max_per_purchase'] ?? null,
             'sort_order' => $data['sort_order'] ?? 0,
             'is_active' => false,
         ]);
@@ -53,7 +54,7 @@ class AddonCatalogueService
     {
         Gate::forUser($actor)->authorize('manage', $addon);
 
-        $addon->fill(array_intersect_key($data, array_flip(['name', 'description', 'sort_order'])));
+        $addon->fill(array_intersect_key($data, array_flip(['name', 'description', 'sort_order', 'max_per_purchase'])));
 
         if (array_key_exists('unit_quantity', $data)) {
             $addon->unit_quantity = $this->unitQuantity($addon->type, $data['unit_quantity']);

@@ -6,8 +6,8 @@ use App\Enums\Concerns\HasLabels;
 
 /**
  * Phase 12. How a message reaches someone. In-app notifications are stored and shown in the notification centre; email
- * is queued and sent by the queue worker. SMS is an integration point only: it can be chosen as a preference, but
- * nothing is sent, charged or queued until the SMS module (Phase 13) provides a sender.
+ * is queued and sent by the queue worker. SMS (Phase 13) is queued to the member's mobile number through SmsDispatcher
+ * and charged to the school's SMS wallet.
  */
 enum CommunicationChannel: string
 {

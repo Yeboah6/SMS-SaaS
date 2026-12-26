@@ -6,6 +6,7 @@ use App\Enums\Inventory\StockMovementType;
 use App\Enums\People\RecordStatus;
 use App\Enums\Permission;
 use App\Enums\SchoolFileCategory;
+use App\Enums\Storage\StorageCategory;
 use App\Models\Finance\Supplier;
 use App\Models\Inventory\InventoryCategory;
 use App\Models\Inventory\InventoryItem;
@@ -13,6 +14,7 @@ use App\Models\User;
 use App\Services\Audit\AuditLogger;
 use App\Services\Finance\FeeSetupService;
 use App\Services\People\AuthorizesActions;
+use App\Services\Storage\SchoolStorageUsage;
 use App\Services\Tenancy\SchoolContext;
 use App\Services\Tenancy\SchoolStorage;
 use Illuminate\Http\UploadedFile;
@@ -36,6 +38,7 @@ class InventoryCatalogueService
         private readonly SchoolStorage $storage,
         private readonly StockLedger $ledger,
         private readonly AuditLogger $audit,
+        private readonly SchoolStorageUsage $usage,
     ) {}
 
     public const DEFAULT_CATEGORIES = ['Exercise books', 'Notebooks', 'Textbooks', 'Stationery', 'Other'];
@@ -166,17 +169,14 @@ class InventoryCatalogueService
     private function storeImage(InventoryItem $item, UploadedFile $file): void
     {
         $directory = $this->storage->directory(SchoolFileCategory::Documents).'/inventory';
-        $path = $this->storage->disk()->putFileAs($directory, $file, Str::ulid()->toBase32().'.'.strtolower($file->guessExtension() ?: 'jpg'));
-
-        if ($path === false) {
-            throw ValidationException::withMessages(['image' => 'The image could not be stored. Try again.']);
-        }
-
+        // Phase 13: counted against the school's storage quota; the replaced image is released.
         $old = $item->image_path;
+        $path = $this->usage->store(StorageCategory::Inventory, $directory, $file, Str::ulid()->toBase32().'.'.strtolower($file->guessExtension() ?: 'jpg'), replaces: $old, owner: $item, field: 'image');
+
         $item->forceFill(['image_path' => $path])->save();
 
         if ($old !== null) {
-            $this->storage->disk()->delete($this->storage->assertOwned($old));
+            $this->usage->delete($old);
         }
     }
 }

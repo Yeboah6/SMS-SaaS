@@ -34,7 +34,9 @@ it('creates every implemented table from a fresh database', function () {
         'inventory_sale_items', 'inventory_stock_movements', 'finance_attachments',
         // Phase 12: portals and communication.
         'announcements', 'announcement_targets', 'announcement_recipients', 'notification_preferences',
-        'notification_deliveries', 'communication_templates'] as $table) {
+        'notification_deliveries', 'communication_templates',
+        // Phase 13: SMS messaging and storage usage.
+        'sms_providers', 'sms_batches', 'sms_messages', 'sms_delivery_events', 'stored_files'] as $table) {
         expect(Schema::hasTable($table))->toBeTrue("Missing table {$table}");
     }
 });
@@ -47,14 +49,17 @@ it('does not create future-phase business tables', function () {
     // (fee_invoices, fee_payments, expenses, inventory_items ...), so the designed names they replaced must not appear
     // as competing tables: allocations, receipts and stock live in fee_payment_allocations, fee_payments and
     // inventory_items. Phase 12 keeps templates, delivery logs and notices in communication_templates,
-    // notification_deliveries and the existing notifications table, so competing names must not appear either; SMS
-    // messaging belongs to Phase 13.
+    // notification_deliveries and the existing notifications table, so competing names must not appear either.
+    // Phase 13 added SMS messaging as sms_messages (so that name moved to the implemented list above) next to the
+    // Phase 6 wallet; competing SMS, upload and add-on purchase tables must not appear (the wallet is sms_wallets,
+    // purchases are subscription_addons, storage usage is stored_files).
     foreach (['teachers', 'enrolments', 'subscriptions', 'attendances', 'attendance_records',
         'promotions', 'exams', 'marks', 'results', 'timetables',
         'payment_allocations', 'payment_receipts', 'fee_receipts', 'books', 'book_categories', 'book_stock',
         'book_stock_movements', 'book_purchases', 'book_sales',
         'message_templates', 'notification_templates', 'email_templates', 'email_logs', 'notification_logs', 'messages',
-        'sms_messages', 'sms_logs'] as $table) {
+        'sms_logs', 'sms_credits', 'sms_transactions', 'sms_recipients', 'sms_webhooks', 'storage_usages', 'file_uploads',
+        'uploads', 'media', 'addon_purchases'] as $table) {
         expect(Schema::hasTable($table))->toBeFalse("Unexpected table {$table}");
     }
 });
@@ -85,7 +90,9 @@ it('can roll back every migration and run them all again', function () {
         ->and(Schema::hasTable('fee_invoices'))->toBeFalse()
         ->and(Schema::hasTable('inventory_stock_movements'))->toBeFalse()
         ->and(Schema::hasTable('announcements'))->toBeFalse()
-        ->and(Schema::hasTable('notification_deliveries'))->toBeFalse();
+        ->and(Schema::hasTable('notification_deliveries'))->toBeFalse()
+        ->and(Schema::hasTable('sms_messages'))->toBeFalse()
+        ->and(Schema::hasTable('stored_files'))->toBeFalse();
 
     $this->artisan('migrate')->assertSuccessful();
 
@@ -102,5 +109,10 @@ it('can roll back every migration and run them all again', function () {
         ->and(Schema::hasTable('inventory_stock_movements'))->toBeTrue()
         ->and(Schema::hasTable('communication_templates'))->toBeTrue()
         ->and(Schema::hasColumn('notifications', 'school_id'))->toBeTrue()
-        ->and(Schema::hasColumn('school_invitations', 'purpose'))->toBeTrue();
+        ->and(Schema::hasColumn('school_invitations', 'purpose'))->toBeTrue()
+        // Phase 13.
+        ->and(Schema::hasTable('sms_delivery_events'))->toBeTrue()
+        ->and(Schema::hasTable('stored_files'))->toBeTrue()
+        ->and(Schema::hasColumn('sms_wallets', 'included_balance'))->toBeTrue()
+        ->and(Schema::hasColumn('addons', 'max_per_purchase'))->toBeTrue();
 });

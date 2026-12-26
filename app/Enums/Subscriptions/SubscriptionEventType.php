@@ -28,6 +28,8 @@ enum SubscriptionEventType: string
     case AddonPurchased = 'addon_purchased';
     case AddonRemoved = 'addon_removed';
     case AddonFulfilment = 'addon_fulfilment';
+    /** A school withdrew an add-on request before paying for it (Phase 13). */
+    case AddonWithdrawn = 'addon_withdrawn';
     case CancellationRequested = 'cancellation_requested';
     case Cancelled = 'cancelled';
     case Suspended = 'suspended';

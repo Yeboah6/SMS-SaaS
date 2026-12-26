@@ -5,17 +5,18 @@ namespace App\Services\People;
 use App\Enums\People\DocumentType;
 use App\Enums\Permission;
 use App\Enums\SchoolFileCategory;
+use App\Enums\Storage\StorageCategory;
 use App\Models\People\SchoolDocument;
 use App\Models\People\StaffMember;
 use App\Models\People\Student;
 use App\Models\User;
 use App\Services\Audit\AuditLogger;
+use App\Services\Storage\SchoolStorageUsage;
 use App\Services\Tenancy\SchoolStorage;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rules\File;
-use Illuminate\Validation\ValidationException;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 
 /**
@@ -27,7 +28,7 @@ class SchoolDocumentService
 {
     use AuthorizesActions;
 
-    public function __construct(private readonly SchoolStorage $storage, private readonly AuditLogger $audit) {}
+    public function __construct(private readonly SchoolStorage $storage, private readonly AuditLogger $audit, private readonly SchoolStorageUsage $usage) {}
 
     /**
      * @return array<string, mixed>
@@ -48,11 +49,8 @@ class SchoolDocumentService
         $category = $owner instanceof Student ? SchoolFileCategory::Students : SchoolFileCategory::Staff;
         $directory = $this->storage->directory($category).'/'.$owner->public_id.'/documents';
         $name = Str::ulid()->toBase32().'.'.strtolower($file->guessExtension() ?: $file->getClientOriginalExtension());
-        $path = $this->storage->disk()->putFileAs($directory, $file, $name);
-
-        if ($path === false) {
-            throw ValidationException::withMessages(['file' => 'The file could not be stored. Try again.']);
-        }
+        // Phase 13: counted against the school's storage quota (refused when it does not fit).
+        $path = $this->usage->store($owner instanceof Student ? StorageCategory::StudentDocuments : StorageCategory::StaffDocuments, $directory, $file, $name, $actor, owner: $owner);
 
         try {
             return DB::transaction(function () use ($actor, $owner, $type, $title, $file, $path) {
@@ -75,7 +73,7 @@ class SchoolDocumentService
                 return $document;
             });
         } catch (\Throwable $e) {
-            $this->storage->disk()->delete($path);
+            $this->usage->delete($path, $actor);
 
             throw $e;
         }

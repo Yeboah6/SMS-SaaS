@@ -8,11 +8,13 @@ use App\Enums\SchoolCategory;
 use App\Enums\SchoolFileCategory;
 use App\Enums\SchoolType;
 use App\Enums\SettingValueType;
+use App\Enums\Storage\StorageCategory;
 use App\Models\Platform\School;
 use App\Models\Platform\SchoolProfile;
 use App\Models\Platform\SchoolSetting;
 use App\Models\User;
 use App\Services\Audit\AuditLogger;
+use App\Services\Storage\SchoolStorageUsage;
 use App\Services\Tenancy\SchoolContext;
 use App\Services\Tenancy\SchoolStorage;
 use Illuminate\Auth\Access\AuthorizationException;
@@ -23,7 +25,6 @@ use Illuminate\Support\Facades\Validator;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\Rules\File;
-use Illuminate\Validation\ValidationException;
 use InvalidArgumentException;
 
 /**
@@ -54,6 +55,7 @@ class SchoolConfigurationService
         private readonly SchoolContext $context,
         private readonly SchoolStorage $storage,
         private readonly AuditLogger $audit,
+        private readonly SchoolStorageUsage $usage,
     ) {}
 
     // ---------------------------------------------------------------- validation rules shared with registration
@@ -274,20 +276,17 @@ class SchoolConfigurationService
     public function uploadLogo(User $actor, UploadedFile $file): SchoolProfile
     {
         $school = $this->authorizedSchool($actor);
-        $disk = Storage::disk((string) config('tenancy.storage.logo_disk'));
+        $disk = (string) config('tenancy.storage.logo_disk');
         $directory = $this->storage->directory(SchoolFileCategory::Logos, $school);
-        $path = $disk->putFileAs($directory, $file, Str::random(40).'.'.$file->extension());
-
-        if ($path === false) {
-            throw ValidationException::withMessages(['logo' => 'The logo could not be stored. Try again.']);
-        }
-
         $profile = $school->profile()->firstOrNew();
         $previous = $profile->logo_path;
+        // Phase 13: counted against the school's storage quota; the replaced logo is released.
+        $path = $this->usage->store(StorageCategory::Branding, $directory, $file, Str::random(40).'.'.$file->extension(), $actor, $previous, disk: $disk, field: 'logo');
+
         $profile->forceFill(['logo_path' => $path])->save();
 
         if ($previous !== null && $previous !== $path) {
-            $disk->delete($this->storage->assertOwned($previous));
+            $this->usage->delete($previous, $actor, $disk);
         }
 
         $this->audit->record('school.branding.logo_updated', $profile, ['size' => $file->getSize(), 'type' => $file->extension()], $school, $actor);
@@ -304,7 +303,7 @@ class SchoolConfigurationService
             return;
         }
 
-        Storage::disk((string) config('tenancy.storage.logo_disk'))->delete($this->storage->assertOwned($profile->logo_path));
+        $this->usage->delete($profile->logo_path, $actor, (string) config('tenancy.storage.logo_disk'));
         $profile->forceFill(['logo_path' => null])->save();
 
         $this->audit->record('school.branding.logo_removed', $profile, [], $school, $actor);
@@ -397,7 +396,7 @@ class SchoolConfigurationService
             'notifications' => [
                 'in_app_enabled' => ['type' => 'boolean', 'default' => true, 'rules' => ['required', 'boolean']],
                 'email_enabled' => ['type' => 'boolean', 'default' => true, 'rules' => ['required', 'boolean']],
-                // A preference only: SMS delivery arrives with the SMS module (Phase 13). Nothing is sent or charged.
+                // Phase 13: the school's own SMS switch. Texts also need a platform SMS provider and an active subscription.
                 'sms_enabled' => ['type' => 'boolean', 'default' => false, 'rules' => ['required', 'boolean']],
                 'parent_channels' => ['type' => 'json', 'default' => ['in_app', 'email'], 'rules' => ['present', 'array']],
                 'attendance_alerts_enabled' => ['type' => 'boolean', 'default' => false, 'rules' => ['required', 'boolean']],

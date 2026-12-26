@@ -3,6 +3,8 @@
 use App\Enums\PlatformRole;
 use App\Enums\SchoolRole;
 use App\Enums\SchoolStatus;
+use App\Models\Academic\AcademicYear;
+use App\Models\Access\SchoolMembership;
 use App\Models\Audit\PlatformAuditLog;
 use App\Models\Platform\School;
 use App\Models\Platform\SchoolDomain;
@@ -172,8 +174,8 @@ it('stops a suspended school from resolving as a tenant without deleting its dat
 
     $this->actingAs($member)->get('http://brightfuture.platform.test/school')->assertForbidden()
         ->assertInertia(fn (Assert $page) => $page->component('errors/school-unavailable')->where('reason', 'suspended'));
-    expect(inPlatform(fn () => App\Models\Access\SchoolMembership::forSchool($this->fixture['bright'])->count()))->toBe(1)
-        ->and(inPlatform(fn () => App\Models\Academic\AcademicYear::forSchool($this->fixture['bright'])->count()))->toBe(1);
+    expect(inPlatform(fn () => SchoolMembership::forSchool($this->fixture['bright'])->count()))->toBe(1)
+        ->and(inPlatform(fn () => AcademicYear::forSchool($this->fixture['bright'])->count()))->toBe(1);
 });
 
 it('reactivates a suspended school and audits it', function () {
@@ -233,6 +235,9 @@ it('shows the dashboard with real school counts and pending sections instead of 
         ->where('pending.revenue.available', false)
         // Payments are real since Phase 7: recorded payments only, none exist here.
         ->where('payments.collected', [])->where('payments.failed7d', 0)->where('payments.review', 0)
-        ->where('pending.students.available', false)->where('pending.sms.available', false)
+        ->where('pending.students.available', false)
+        // Phase 13: SMS is implemented, so the dashboard shows recorded SMS figures (none here) instead of a pending
+        // section; still no invented numbers.
+        ->missing('pending.sms')->where('sms.messages30d', 0)->where('sms.credits30d', 0)->where('sms.walletCredits', 0)->where('sms.provider', false)
         ->missing('revenue')->missing('mrr'));
 });

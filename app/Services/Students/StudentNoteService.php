@@ -6,12 +6,14 @@ use App\Enums\People\NoteCategory;
 use App\Enums\People\NoteVisibility;
 use App\Enums\Permission;
 use App\Enums\SchoolFileCategory;
+use App\Enums\Storage\StorageCategory;
 use App\Models\People\Student;
 use App\Models\People\StudentNote;
 use App\Models\People\StudentNoteRevision;
 use App\Models\User;
 use App\Services\Audit\AuditLogger;
 use App\Services\People\AuthorizesActions;
+use App\Services\Storage\SchoolStorageUsage;
 use App\Services\Tenancy\SchoolStorage;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Http\UploadedFile;
@@ -28,7 +30,7 @@ class StudentNoteService
 {
     use AuthorizesActions;
 
-    public function __construct(private readonly SchoolStorage $storage, private readonly AuditLogger $audit) {}
+    public function __construct(private readonly SchoolStorage $storage, private readonly AuditLogger $audit, private readonly SchoolStorageUsage $usage) {}
 
     /**
      * @return array<string, mixed>
@@ -155,10 +157,11 @@ class StudentNoteService
     private function attach(StudentNote $note, Student $student, UploadedFile $file): void
     {
         $directory = $this->storage->directory(SchoolFileCategory::Students).'/'.$student->public_id.'/notes';
-        $path = $this->storage->disk()->putFileAs($directory, $file, Str::ulid()->toBase32().'.'.strtolower($file->guessExtension() ?: $file->getClientOriginalExtension()));
+        // Phase 13: counted against the school's storage quota (refused when it does not fit).
+        $path = $this->usage->store(StorageCategory::Notes, $directory, $file, Str::ulid()->toBase32().'.'.strtolower($file->guessExtension() ?: $file->getClientOriginalExtension()), owner: $student, field: 'attachment');
 
         $note->forceFill([
-            'attachment_path' => $path ?: null,
+            'attachment_path' => $path,
             'attachment_name' => Str::limit($file->getClientOriginalName(), 180, ''),
             'attachment_mime' => $file->getMimeType(),
             'attachment_size' => $file->getSize(),

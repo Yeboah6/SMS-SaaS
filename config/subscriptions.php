@@ -43,4 +43,10 @@ return [
         // Whether a school on trial receives its plan's termly SMS allowance (trials include the plan's full feature set).
         'allowance_during_trial' => true,
     ],
+
+    // Phase 13: school file storage. The quota is the plan's storage_quota_mb plus active storage add-ons (null = no
+    // limit). Uploads that do not fit are refused on the server; the storage page warns from this percentage on.
+    'storage' => [
+        'warning_percent' => 90,
+    ],
 ];

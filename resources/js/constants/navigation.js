@@ -24,6 +24,9 @@ import {
     Layers,
     LayoutDashboard,
     LifeBuoy,
+    HardDrive,
+    MessageSquare,
+    PlusSquare,
     Link2,
     Mail,
     Megaphone,
@@ -73,6 +76,9 @@ export const platformNavigation = [
             },
             { title: 'Plans and pricing', href: `${routes.platform}/plans`, icon: Tags, permission: 'platform.subscriptions.view' },
             { title: 'Usage and add-ons', href: `${routes.platform}/addons`, icon: Gauge, permission: 'platform.subscriptions.view' },
+            // Phase 13: storage per school (a subscription entitlement) and SMS (providers, policy, wallets, reconciliation).
+            { title: 'Storage', href: `${routes.platform}/storage`, icon: HardDrive, permission: 'platform.subscriptions.view' },
+            { title: 'SMS', href: `${routes.platform}/sms`, icon: MessageSquare, permission: 'platform.sms.view' },
             {
                 title: 'Subscription activity',
                 href: `${routes.platform}/subscriptions/activity`,
@@ -206,6 +212,9 @@ export const schoolNavigation = [
                 icon: Activity,
                 permission: 'communication.deliveries.view',
             },
+            // Phase 13: SMS wallet and log (sms.view) and bulk SMS (sms.send).
+            { title: 'SMS', href: `${routes.school}/sms`, icon: MessageSquare, permission: 'sms.view' },
+            { title: 'Bulk SMS', href: `${routes.school}/sms/bulk`, icon: Send, permission: 'sms.send' },
         ],
     },
     {
@@ -214,6 +223,8 @@ export const schoolNavigation = [
             { title: 'Users and roles', href: `${routes.school}/access`, icon: UserCog, permission: 'users.manage' },
             { title: 'Subscription', href: `${routes.school}/subscription`, icon: CreditCard, permission: 'subscription.view' },
             { title: 'Billing', href: `${routes.school}/billing`, icon: Wallet, permission: 'subscription.view' },
+            { title: 'Add-ons', href: `${routes.school}/addons`, icon: PlusSquare, permission: 'subscription.view' },
+            { title: 'Storage', href: `${routes.school}/storage`, icon: HardDrive, permission: 'storage.view' },
             { title: 'Settings', href: `${routes.school}/settings`, icon: Settings, permission: 'school.settings.manage' },
             { title: 'My account', href: `${routes.school}/account`, icon: UserCircle },
         ],

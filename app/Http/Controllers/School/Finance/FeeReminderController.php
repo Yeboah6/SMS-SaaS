@@ -15,12 +15,12 @@ class FeeReminderController extends Controller
     {
         $counts = $messages->feeReminder($request->user(), $student);
 
-        if ($counts['in_app'] + $counts['email'] === 0) {
+        if ($counts['in_app'] + $counts['email'] + $counts['sms'] === 0) {
             return back()->with('error', $counts['duplicates'] > 0
                 ? 'A reminder was already sent today.'
                 : 'No reminder was sent: the guardians have switched fee messages off, or the school has no channel on for them.');
         }
 
-        return back()->with('success', "Reminder sent: {$counts['in_app']} in the app, {$counts['email']} email(s) queued.");
+        return back()->with('success', "Reminder sent: {$counts['in_app']} in the app, {$counts['email']} email(s) queued".($counts['sms'] > 0 ? ", {$counts['sms']} SMS queued." : '.'));
     }
 }

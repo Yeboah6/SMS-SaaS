@@ -15,6 +15,7 @@ use App\Models\Academic\AcademicYear;
 use App\Models\Access\SchoolMembership;
 use App\Models\Audit\PlatformAuditLog;
 use App\Models\Platform\School;
+use App\Models\Sms\SmsMessage;
 use App\Models\Subscriptions\SchoolSubscription;
 use App\Models\Subscriptions\SubscriptionPlan;
 use App\Models\User;
@@ -26,7 +27,9 @@ use App\Services\Platform\PlatformSettings;
 use App\Services\Platform\SchoolDirectory;
 use App\Services\Platform\SchoolRegistrationService;
 use App\Services\Platform\SchoolStatusService;
+use App\Services\Storage\SchoolStorageUsage;
 use App\Services\Subscriptions\EntitlementService;
+use App\Services\Subscriptions\SmsWalletService;
 use App\Services\Subscriptions\SubscriptionPresenter;
 use App\Support\PaginatedProps;
 use Illuminate\Http\RedirectResponse;
@@ -156,8 +159,11 @@ class SchoolController extends Controller
             'onboarding' => $onboarding->platformSummary($school),
             'usage' => [
                 'students' => ['available' => false, 'message' => 'Active student count arrives with student management.'],
-                'storage' => ['available' => false, 'message' => 'Storage consumption arrives with file storage billing.'],
-                'sms' => ['available' => false, 'message' => 'SMS consumption arrives with SMS (Phase 13).'],
+                // Phase 13: recorded storage and SMS figures, for users who may see them.
+                'storage' => $user->can('platform.subscriptions.view')
+                    ? ['available' => true] + array_intersect_key(app(SchoolStorageUsage::class)->summary($school), array_flip(['quotaBytes', 'usedBytes', 'percent', 'state', 'files']))
+                    : ['available' => false, 'message' => 'Storage figures are visible to users with subscription access.'],
+                'sms' => $user->can('platform.sms.view') ? $this->smsUsage($school) : ['available' => false, 'message' => 'SMS figures are visible to users with SMS access.'],
             ],
             'types' => array_map(fn (SchoolType $t) => $t->value, SchoolType::cases()),
             'can' => [
@@ -169,6 +175,27 @@ class SchoolController extends Controller
             ],
             'adminRoles' => array_map(fn (SchoolRole $r) => $r->value, SchoolRegistrationService::ADMINISTRATOR_ROLES),
         ]);
+    }
+
+    /**
+     * Phase 13: the school's SMS wallet and its last 30 days of texts (counts only).
+     *
+     * @return array<string, mixed>
+     */
+    private function smsUsage(School $school): array
+    {
+        $wallet = app(SmsWalletService::class)->breakdown($school);
+        $usage = SmsMessage::query()->forSchool($school)->where('created_at', '>=', now()->subDays(30))
+            ->selectRaw('COUNT(*) as messages, COALESCE(SUM(charged_credits - refunded_credits), 0) as credits')->first();
+
+        return [
+            'available' => true,
+            'balance' => $wallet['balance'],
+            'includedRemaining' => $wallet['includedRemaining'],
+            'purchasedRemaining' => $wallet['purchasedRemaining'],
+            'messages30d' => (int) ($usage->messages ?? 0),
+            'credits30d' => (int) ($usage->credits ?? 0),
+        ];
     }
 
     public function update(UpdateSchoolRequest $request, School $school, SchoolRegistrationService $registration): RedirectResponse

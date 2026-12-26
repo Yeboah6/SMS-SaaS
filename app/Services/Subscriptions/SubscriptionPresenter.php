@@ -186,6 +186,7 @@ class SubscriptionPresenter
             'recurring' => $addon->type->isRecurring(),
             'unitQuantity' => $addon->unit_quantity,
             'unitLabel' => $addon->type->unitLabel(),
+            'maxPerPurchase' => $addon->max_per_purchase,
             'sortOrder' => $addon->sort_order,
             'active' => $addon->is_active,
             'prices' => $addon->currentPrices->where('currency', config('subscriptions.currency'))

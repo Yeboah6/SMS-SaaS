@@ -25,12 +25,16 @@ enum PlatformRole: string
                 Permission::PlatformActivityView, Permission::PlatformNotificationsView,
                 Permission::PlatformSubscriptionsManage, Permission::PlatformPlansManage,
                 Permission::PlatformBillingView,
+                // Phase 13: SMS providers, policy, wallets and reconciliation.
+                Permission::PlatformSmsView, Permission::PlatformSmsManage,
             ],
             self::BillingAdministrator => [
                 Permission::PlatformDashboardView, Permission::PlatformSchoolsView, Permission::PlatformSubscriptionsView,
                 Permission::PlatformBillingManage, Permission::PlatformNotificationsView,
                 Permission::PlatformSubscriptionsManage, Permission::PlatformPlansManage,
                 Permission::PlatformBillingView, Permission::PlatformBillingRefund,
+                // Phase 13: SMS usage, wallets and reconciliation (read only).
+                Permission::PlatformSmsView,
             ],
             self::SupportAdministrator => [
                 Permission::PlatformDashboardView, Permission::PlatformSchoolsView, Permission::PlatformSchoolsViewDetails,

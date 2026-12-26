@@ -16,7 +16,9 @@ use App\Models\People\StaffMember;
 use App\Models\People\Student;
 use App\Models\People\StudentEnrolment;
 use App\Models\User;
+use App\Services\Sms\PhoneNumber;
 use App\Services\Tenancy\SchoolContext;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -128,8 +130,94 @@ class AudienceResolver
      */
     private function teachers(array $targets): array
     {
+        return $this->teacherQuery($targets)->whereNotNull('user_id')->pluck('user_id')->map(fn ($id) => (int) $id)->unique()->values()->all();
+    }
+
+    /**
+     * Phase 13. The telephone contacts of an audience, for SMS: taken from the school's own records, so people without
+     * an account are included. Same targeting as resolve(): classes and streams narrow teachers, parents and students.
+     *
+     * - parents: guardians of current students there whose link has $flag (receives_academic or receives_financial);
+     * - teachers: active teaching staff of those classes (class and stream teachers, open teaching assignments);
+     * - staff: every active staff record;
+     * - students: current students there.
+     *
+     * One contact per number (the first reason wins, in the order teacher, staff, parent, student). Numbers that cannot
+     * be a mobile number are left out and counted.
+     *
+     * @param  array<int, AnnouncementAudience>  $audiences
+     * @param  array<int, array{class: int, stream: int|null}>  $targets
+     * @return array{contacts: array<string, array{phone: string, type: string, id: int, name: string, user_id: int|null}>, invalid: int}
+     */
+    public function contacts(array $audiences, array $targets, string $flag = 'receives_academic'): array
+    {
+        $everyone = in_array(AnnouncementAudience::Everyone, $audiences, true);
+        $want = fn (AnnouncementAudience $a) => $everyone || in_array($a, $audiences, true);
+        $people = [];
+
+        if ($want(AnnouncementAudience::Teachers)) {
+            foreach ($this->teacherQuery($everyone ? [] : $targets)->get(['id', 'first_name', 'middle_name', 'last_name', 'phone', 'user_id']) as $s) {
+                $people[] = ['staff', $s, $s->phone, null];
+            }
+        }
+
+        if ($want(AnnouncementAudience::Staff)) {
+            foreach (StaffMember::query()->where('employment_status', EmploymentStatus::Active->value)->get(['id', 'first_name', 'middle_name', 'last_name', 'phone', 'user_id']) as $s) {
+                $people[] = ['staff', $s, $s->phone, null];
+            }
+        }
+
+        if ($want(AnnouncementAudience::Parents)) {
+            $students = $this->currentStudentIds($everyone ? [] : $targets);
+            $guardians = Guardian::query()
+                ->join('guardian_student', 'guardian_student.guardian_id', '=', 'guardians.id')
+                ->whereIn('guardian_student.student_id', $students ?: [0])
+                ->where('guardian_student.'.(in_array($flag, ['receives_academic', 'receives_financial'], true) ? $flag : 'receives_academic'), true)
+                ->orderBy('guardians.id')
+                ->get(['guardians.id', 'guardians.first_name', 'guardians.middle_name', 'guardians.last_name', 'guardians.phone', 'guardians.alternative_phone', 'guardians.user_id']);
+
+            foreach ($guardians as $g) {
+                $people[] = ['guardian', $g, $g->phone, $g->alternative_phone];
+            }
+        }
+
+        if ($want(AnnouncementAudience::Students)) {
+            $ids = $this->currentStudentIds($everyone ? [] : $targets);
+
+            foreach (Student::query()->whereIn('id', $ids ?: [0])->get(['id', 'first_name', 'middle_name', 'last_name', 'phone', 'user_id']) as $st) {
+                $people[] = ['student', $st, $st->phone, null];
+            }
+        }
+
+        $members = $this->activeMembers();
+        $contacts = [];
+        $invalid = 0;
+
+        foreach ($people as [$type, $record, $phone, $alternative]) {
+            $number = PhoneNumber::normalize($phone) ?? PhoneNumber::normalize($alternative);
+
+            if ($number === null) {
+                $invalid++;
+
+                continue;
+            }
+
+            $userId = $record->user_id !== null && isset($members[(int) $record->user_id]) ? (int) $record->user_id : null;
+            $contacts[$number] ??= ['phone' => $number, 'type' => $type, 'id' => (int) $record->getKey(), 'name' => (string) $record->full_name, 'user_id' => $userId];
+        }
+
+        return ['contacts' => $contacts, 'invalid' => $invalid];
+    }
+
+    /**
+     * Active teaching staff, narrowed to the class and stream teachers and open teaching assignments of the targets.
+     *
+     * @param  array<int, array{class: int, stream: int|null}>  $targets
+     */
+    private function teacherQuery(array $targets): Builder
+    {
         $staff = StaffMember::query()->where('category', StaffCategory::Teaching->value)
-            ->where('employment_status', EmploymentStatus::Active->value)->whereNotNull('user_id');
+            ->where('employment_status', EmploymentStatus::Active->value);
 
         if ($targets !== []) {
             $staffIds = [];
@@ -150,7 +238,7 @@ class AudienceResolver
             $staff->whereIn('id', array_values(array_filter(array_unique($staffIds))) ?: [0]);
         }
 
-        return $staff->pluck('user_id')->map(fn ($id) => (int) $id)->unique()->values()->all();
+        return $staff;
     }
 
     /**

@@ -8,6 +8,7 @@ use App\Models\Communication\NotificationPreference;
 use App\Models\User;
 use App\Services\Audit\AuditLogger;
 use App\Services\Configuration\SchoolConfigurationService;
+use App\Services\Sms\SmsDispatcher;
 use App\Services\Tenancy\SchoolContext;
 use Illuminate\Validation\ValidationException;
 
@@ -20,7 +21,8 @@ use Illuminate\Validation\ValidationException;
  * 2. The member's own preferences per category and channel (no row: on).
  * 3. Mandatory channels: payment confirmations always reach the notification centre, whatever the member chose.
  *
- * SMS can be chosen (by the school and the member) but is not sent before Phase 13; the notifier records it as skipped.
+ * SMS (Phase 13) is sent when the school can send SMS (a provider is set up and the subscription is active); before
+ * that it can be chosen but is not sent.
  */
 class NotificationPreferences
 {
@@ -117,10 +119,17 @@ class NotificationPreferences
                     'schoolEnabled' => $category === MessageCategory::Account || in_array($channel, $school, true),
                     'enabled' => $category->isMandatory($channel) || (bool) ($stored[$category->value.'.'.$channel->value]?->enabled ?? true),
                     'mandatory' => $category->isMandatory($channel),
-                    'available' => $channel !== CommunicationChannel::Sms,
+                    'available' => $channel !== CommunicationChannel::Sms || $this->smsAvailable(),
                 ], CommunicationChannel::cases()),
             ];
         }, $categories);
+    }
+
+    private ?bool $smsAvailable = null;
+
+    private function smsAvailable(): bool
+    {
+        return $this->smsAvailable ??= app(SmsDispatcher::class)->unavailableReason() === null;
     }
 
     /**

@@ -8,6 +8,7 @@ use App\Enums\People\ImportRowStatus;
 use App\Enums\People\ImportStatus;
 use App\Enums\Permission;
 use App\Enums\SchoolFileCategory;
+use App\Enums\Storage\StorageCategory;
 use App\Models\Academic\AcademicYear;
 use App\Models\Academic\ClassStream;
 use App\Models\Academic\SchoolClass;
@@ -21,6 +22,7 @@ use App\Services\Audit\AuditLogger;
 use App\Services\People\AuthorizesActions;
 use App\Services\People\GuardianService;
 use App\Services\People\PeopleSettings;
+use App\Services\Storage\SchoolStorageUsage;
 use App\Services\Subscriptions\CapacityService;
 use App\Services\Tenancy\SchoolContext;
 use App\Services\Tenancy\SchoolStorage;
@@ -81,6 +83,7 @@ class StudentImportService
         private readonly PeopleSettings $settings,
         private readonly CapacityService $capacity,
         private readonly AuditLogger $audit,
+        private readonly SchoolStorageUsage $usage,
     ) {}
 
     /**
@@ -106,7 +109,8 @@ class StudentImportService
         }
 
         $format = strtolower($file->getClientOriginalExtension()) === 'xlsx' ? 'xlsx' : 'csv';
-        $path = $this->storage->disk()->putFileAs($this->storage->directory(SchoolFileCategory::Documents).'/imports', $file, Str::ulid()->toBase32().'.'.$format);
+        // Phase 13: counted against the school's storage quota until the file is removed after the import.
+        $path = $this->usage->store(StorageCategory::Imports, $this->storage->directory(SchoolFileCategory::Documents).'/imports', $file, Str::ulid()->toBase32().'.'.$format, $actor);
 
         $import = (new DataImport)->forceFill([
             'type' => self::TYPE,
@@ -471,7 +475,7 @@ class StudentImportService
     {
         if ($import->path !== '') {
             // The rows keep the (encrypted) data; the uploaded file itself is not kept once it is no longer needed.
-            $this->storage->disk()->delete($this->storage->assertOwned($import->path));
+            $this->usage->delete($import->path);
         }
     }
 }

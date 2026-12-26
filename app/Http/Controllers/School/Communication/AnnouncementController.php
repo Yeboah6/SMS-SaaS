@@ -90,6 +90,8 @@ class AnnouncementController extends Controller
                 'delete' => $announcement->status === AnnouncementStatus::Draft && $user->can(Permission::AnnouncementsManage->value),
                 'publish' => $editable && $user->can(Permission::AnnouncementsPublish->value),
                 'archive' => $announcement->status === AnnouncementStatus::Published && $user->can(Permission::AnnouncementsPublish->value),
+                // Phase 13: publishing never texts anyone; a published announcement can be sent by bulk SMS (sms.send).
+                'text' => $announcement->status === AnnouncementStatus::Published && $user->can(Permission::SmsSend->value),
             ],
         ]);
     }

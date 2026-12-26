@@ -6,12 +6,14 @@ use App\Enums\Finance\ExpenseStatus;
 use App\Enums\Inventory\PurchaseStatus;
 use App\Enums\Permission;
 use App\Enums\SchoolFileCategory;
+use App\Enums\Storage\StorageCategory;
 use App\Models\Finance\Expense;
 use App\Models\Finance\FinanceAttachment;
 use App\Models\Inventory\InventoryPurchase;
 use App\Models\User;
 use App\Services\Audit\AuditLogger;
 use App\Services\People\AuthorizesActions;
+use App\Services\Storage\SchoolStorageUsage;
 use App\Services\Tenancy\SchoolStorage;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Str;
@@ -28,7 +30,7 @@ class FinanceAttachmentService
 {
     use AuthorizesActions;
 
-    public function __construct(private readonly SchoolStorage $storage, private readonly AuditLogger $audit) {}
+    public function __construct(private readonly SchoolStorage $storage, private readonly AuditLogger $audit, private readonly SchoolStorageUsage $usage) {}
 
     /**
      * @return array<string, mixed>
@@ -51,11 +53,8 @@ class FinanceAttachmentService
 
         $directory = $this->storage->directory(SchoolFileCategory::Documents).'/finance/'.$owner->public_id;
         $name = Str::ulid()->toBase32().'.'.strtolower($file->guessExtension() ?: $file->getClientOriginalExtension());
-        $path = $this->storage->disk()->putFileAs($directory, $file, $name);
-
-        if ($path === false) {
-            throw ValidationException::withMessages(['file' => 'The file could not be stored. Try again.']);
-        }
+        // Phase 13: counted against the school's storage quota (refused when it does not fit).
+        $path = $this->usage->store(StorageCategory::Finance, $directory, $file, $name, $actor, owner: $owner);
 
         $attachment = (new FinanceAttachment)->forceFill([
             'expense_id' => $owner instanceof Expense ? $owner->getKey() : null,

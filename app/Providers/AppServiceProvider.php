@@ -26,6 +26,7 @@ use App\Services\Authorization\SchoolMembershipService;
 use App\Services\Payments\PaymentGatewayManager;
 use App\Services\Payments\PaymentSettings;
 use App\Services\Platform\PlatformSettings;
+use App\Services\Sms\Providers\FakeSmsOutbox;
 use App\Services\Students\ActiveStudentCounter;
 use App\Services\Subscriptions\EntitlementService;
 use App\Services\Subscriptions\PaymentOutcomeHandler;
@@ -79,6 +80,9 @@ class AppServiceProvider extends ServiceProvider
         $this->app->bindIf(ActiveEnrolmentCounter::class, ActiveStudentCounter::class);
         $this->app->bind(PaymentOutcomeReceiver::class, PaymentOutcomeHandler::class);
 
+        // Phase 13: the test SMS adapter's memory lives for one application instance (a request, job or test).
+        $this->app->singleton(FakeSmsOutbox::class);
+
         // Payments (Phase 7). Credentials come from config/env only; the settings service holds non-secret choices.
         $this->app->scoped(PaymentSettings::class);
         $this->app->scoped(PaymentGatewayManager::class);
@@ -103,6 +107,7 @@ class AppServiceProvider extends ServiceProvider
 
         // Providers retry deliveries; this only stops floods. It is not a substitute for signature checks.
         RateLimiter::for('payment-webhooks', fn (Request $request): Limit => Limit::perMinute(300)->by('webhook:'.$request->ip()));
+        RateLimiter::for('sms-webhooks', fn (Request $request): Limit => Limit::perMinute(600)->by('sms-webhook:'.$request->ip()));
         RateLimiter::for('payment-checkout', fn (Request $request): Limit => Limit::perMinute(10)->by('checkout:'.($request->user()?->getKey() ?? $request->ip())));
         // Public school registration (Phase 8): submissions per IP and per address, step checks per IP.
         RateLimiter::for('school-registration', fn (Request $request): array => [

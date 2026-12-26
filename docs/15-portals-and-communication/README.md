@@ -36,7 +36,11 @@ queues. No new design system, payment abstraction or student record was introduc
 
 ## Phase 12 and Phase 13
 
-Phase 12 stops at the **SMS integration point**. The `sms` channel exists in the enums, the school setting
-`sms_enabled` is a preference only, and `SchoolNotifier` counts messages that would have gone by SMS as
-`sms_unavailable`: **nothing is sent, logged per person or charged**. SMS providers, sender IDs, SMS credits and
-wallet deductions, storage billing and add-ons belong to Phase 13 and were not started.
+Phase 12 stopped at the **SMS integration point**: the `sms` channel existed in the enums, the school setting
+`sms_enabled` was a preference only, and `SchoolNotifier` counted messages that would have gone by SMS as
+`sms_unavailable`.
+
+> **Updated in Phase 13.** `SchoolNotifier` now sends the SMS channel through the Phase 13 SMS layer (charged to the
+> school's wallet; still `sms_unavailable` when the school cannot send). Publishing an announcement uses in-app and
+> email only; texts to many people go through bulk SMS, with a preview, from the announcement's "Send by SMS" button.
+> See [docs/16-sms-storage-and-addons](../16-sms-storage-and-addons/README.md).

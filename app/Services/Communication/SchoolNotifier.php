@@ -10,6 +10,10 @@ use App\Models\User;
 use App\Notifications\Communication\SchoolEmail;
 use App\Notifications\Communication\SchoolNotice;
 use App\Services\Onboarding\SchoolDomainService;
+use App\Services\Sms\Data\SmsDraft;
+use App\Services\Sms\SmsContacts;
+use App\Services\Sms\SmsDispatcher;
+use App\Services\Sms\SmsUnavailable;
 use App\Services\Tenancy\SchoolContext;
 use Closure;
 use Illuminate\Database\UniqueConstraintViolationException;
@@ -22,8 +26,11 @@ use Illuminate\Support\Str;
  * - In the app: stored at once (SchoolNotice through SchoolDatabaseChannel) and recorded as sent.
  * - Email: queued (SchoolEmail); the row stays "queued" until the mailer accepts the message, and becomes "failed" if
  *   every attempt fails. A member without an email address is recorded as skipped.
- * - SMS: not sent and not logged per person; counted as "sms_unavailable". SMS sending, providers and credits belong
- *   to Phase 13; this is the integration point where an SMS sender will plug in.
+ * - SMS (Phase 13): queued through SmsDispatcher to the member's mobile number (SmsContacts), charged to the school's
+ *   SMS wallet when it is handed to the provider. The row stays "queued" until the provider accepts it ("sent" means
+ *   accepted, not delivered; the SMS log has the delivery status). When the school cannot send SMS (no provider, no
+ *   active subscription) the SMS is not logged per person and is counted as "sms_unavailable"; a member without a
+ *   usable number is recorded as skipped.
  *
  * The delivery row is claimed before anything is sent; with a dedupe key the unique index refuses a second claim, so a
  * repeated event never sends the same message twice. Runs inside a school context; recipients who are not active
@@ -35,18 +42,21 @@ class SchoolNotifier
         private readonly SchoolContext $context,
         private readonly NotificationPreferences $preferences,
         private readonly SchoolDomainService $domains,
+        private readonly SmsDispatcher $sms,
+        private readonly SmsContacts $contacts,
     ) {}
 
     /**
      * @param  iterable<User>  $recipients
      * @param  Closure(User): array{subject: string, body: string, url?: string|null}  $render
-     * @return array{in_app: int, email: int, skipped: int, duplicates: int, sms_unavailable: int}
+     * @return array{in_app: int, email: int, sms: int, skipped: int, duplicates: int, sms_unavailable: int}
      */
     public function send(OutgoingMessage $message, iterable $recipients, Closure $render): array
     {
         $school = $this->context->schoolOrFail();
-        $counts = ['in_app' => 0, 'email' => 0, 'skipped' => 0, 'duplicates' => 0, 'sms_unavailable' => 0];
+        $counts = ['in_app' => 0, 'email' => 0, 'sms' => 0, 'skipped' => 0, 'duplicates' => 0, 'sms_unavailable' => 0];
         $seen = [];
+        $smsUnavailable = null;
 
         foreach ($recipients as $user) {
             if (! $user instanceof User || isset($seen[$user->getKey()]) || ! $user->isActive()) {
@@ -70,7 +80,7 @@ class SchoolNotifier
             $url = array_key_exists('url', $text) ? $text['url'] : $message->url;
 
             foreach ($channels as $channel) {
-                if ($channel === CommunicationChannel::Sms) {
+                if ($channel === CommunicationChannel::Sms && ($smsUnavailable ??= ($this->sms->unavailableReason($school) ?? '')) !== '') {
                     $counts['sms_unavailable']++;
 
                     continue;
@@ -87,11 +97,12 @@ class SchoolNotifier
                 match ($channel) {
                     CommunicationChannel::InApp => $this->inApp($delivery, $message, $user, $subject, $body, $school->getKey(), $url),
                     CommunicationChannel::Email => $this->email($delivery, $message, $user, $subject, $body, $school, $url),
+                    CommunicationChannel::Sms => $this->textMessage($delivery, $message, $user, $subject, $body),
                 };
 
                 $counts[match ($delivery->status) {
                     DeliveryStatus::Skipped => 'skipped',
-                    default => $channel === CommunicationChannel::InApp ? 'in_app' : 'email',
+                    default => $channel->value,
                 }]++;
             }
         }
@@ -143,6 +154,36 @@ class SchoolNotifier
         $lines = array_values(array_filter(array_map('trim', preg_split('/\R/', $body) ?: []), fn (string $l) => $l !== ''));
 
         $user->notify(new SchoolEmail($school->getKey(), $delivery->getKey(), $subject, $lines, $url !== null ? ($message->actionText ?? 'Open') : null, $url));
+    }
+
+    /** Phase 13: one short text to the member's mobile number; SmsSender updates the delivery row. */
+    private function textMessage(NotificationDelivery $delivery, OutgoingMessage $message, User $user, string $subject, string $body): void
+    {
+        $contact = $this->contacts->forUser($user, $message->audience);
+
+        try {
+            $queued = $this->sms->queue(new SmsDraft(
+                phone: $contact['phone'],
+                recipientType: $contact['type'],
+                recipientId: $contact['id'],
+                recipientName: $contact['name'],
+                category: $message->category,
+                event: $message->event,
+                body: $this->sms->automaticText($subject, $body),
+                dedupeKey: $message->dedupeKey,
+                source: $message->source,
+                user: $user,
+                delivery: $delivery,
+            ));
+        } catch (SmsUnavailable $e) {
+            $this->skip($delivery, $e->getMessage());
+
+            return;
+        }
+
+        if ($queued === null) {
+            $this->skip($delivery, 'This message was already sent to this number by SMS.');
+        }
     }
 
     private function skip(NotificationDelivery $delivery, string $reason): void

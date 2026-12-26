@@ -60,6 +60,8 @@ enum SchoolRole: string
                 $p::ExaminationsView, $p::ResultsView, $p::TimetableView, $p::TimetableManage, $p::CalendarView, $p::CalendarManage,
                 // Phase 12: school communication (announcements, message wording, delivery log).
                 $p::AnnouncementsManage, $p::AnnouncementsPublish, $p::CommunicationTemplatesManage, $p::CommunicationDeliveriesView,
+                // Phase 13: SMS (balance, delivery reports, bulk sends) and storage usage. Buying credits is not included.
+                $p::SmsView, $p::SmsSend, $p::StorageView,
             ],
             self::AssistantHeadteacher => [
                 $p::SchoolDashboardView, $p::StudentsView, $p::StudentsUpdate, $p::StudentsChangeStatus, $p::StudentsManageNotes,

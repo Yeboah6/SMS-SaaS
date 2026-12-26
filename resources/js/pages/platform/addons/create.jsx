@@ -7,7 +7,7 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 
 export default function AddonCreate({ types, blockSize }) {
-    const form = useForm({ code: '', name: '', description: '', type: types[0]?.value ?? '', unit_quantity: '' });
+    const form = useForm({ code: '', name: '', description: '', type: types[0]?.value ?? '', unit_quantity: '', max_per_purchase: '' });
     const type = types.find((t) => t.value === form.data.type);
     const capacity = form.data.type === 'student_capacity';
 
@@ -71,6 +71,17 @@ export default function AddonCreate({ types, blockSize }) {
                         <InputError message={form.errors.unit_quantity} />
                     </div>
                 )}
+                <div className="space-y-1">
+                    <Label htmlFor="addon-max">Most per request (optional)</Label>
+                    <Input
+                        id="addon-max"
+                        inputMode="numeric"
+                        placeholder="No limit below 1000"
+                        value={form.data.max_per_purchase}
+                        onChange={(e) => form.setData('max_per_purchase', e.target.value)}
+                    />
+                    <InputError message={form.errors.max_per_purchase} />
+                </div>
                 <div className="space-y-1">
                     <Label htmlFor="addon-description">Description</Label>
                     <textarea

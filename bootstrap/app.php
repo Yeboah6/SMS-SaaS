@@ -2,6 +2,7 @@
 
 use App\Exceptions\Tenancy\SchoolUnavailableException;
 use App\Http\Controllers\Webhooks\PaymentWebhookController;
+use App\Http\Controllers\Webhooks\SmsWebhookController;
 use App\Http\Middleware\EnsureAccountIsActive;
 use App\Http\Middleware\EnsureEntitlement;
 use App\Http\Middleware\EnsurePlatformAccess;
@@ -38,6 +39,13 @@ return Application::configure(basePath: dirname(__DIR__))
                 ->middleware('throttle:payment-webhooks')
                 ->where('provider', '[a-z]+')
                 ->name('webhooks.payments');
+
+            // SMS delivery reports (Phase 13): same rules. {provider} is the configured provider's public id; the report
+            // counts only when the provider adapter verifies its signature with that provider's webhook secret.
+            Route::post('/webhooks/sms/{provider}', SmsWebhookController::class)
+                ->middleware('throttle:sms-webhooks')
+                ->where('provider', '[0-9A-Za-z]{26}')
+                ->name('webhooks.sms');
         },
     )
     ->withMiddleware(function (Middleware $middleware): void {

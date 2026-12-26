@@ -21,7 +21,7 @@ use Illuminate\Support\Str;
  * Phase 12. Notifies the recipients of a published announcement (in the app, and by email when the announcement asks
  * for it), in chunks, inside the school it was published in (TenantAware restores it on the worker). Each person gets
  * each channel at most once (dedupe key per announcement), so a retried job never sends twice. The announcement itself
- * is already visible to its recipients in their portal before this runs.
+ * is already visible to its recipients in their portal before this runs. SMS is not used here (see handle()).
  */
 class DeliverAnnouncement implements ShouldQueue
 {
@@ -52,7 +52,9 @@ class DeliverAnnouncement implements ShouldQueue
         }
 
         $school = $context->schoolOrFail();
-        $channels = $announcement->send_email ? null : [CommunicationChannel::InApp, CommunicationChannel::Sms];
+        // Phase 13: publishing never sends SMS by itself. A text to a whole audience costs credits, so it goes through
+        // bulk SMS (count, cost and an explicit confirmation); staff can start one from the announcement.
+        $channels = $announcement->send_email ? [CommunicationChannel::InApp, CommunicationChannel::Email] : [CommunicationChannel::InApp];
         $message = new OutgoingMessage(
             MessageCategory::Announcements,
             'announcement.published',

@@ -1,5 +1,5 @@
 import { Head, Link, router, useForm } from '@inertiajs/react';
-import { Archive, CalendarClock, Pencil, Send, Trash2 } from 'lucide-react';
+import { Archive, CalendarClock, MessageSquare, Pencil, Send, Trash2 } from 'lucide-react';
 
 import { ConfirmDialog } from '@/components/shared/confirm-dialog';
 import { InputError } from '@/components/shared/input-error';
@@ -142,6 +142,13 @@ export default function AnnouncementShow({ announcement: a, preview, delivery, c
                                 error={action.error}
                                 onConfirm={(_, close) => action.run(url, {}, close, 'delete')}
                             />
+                        )}
+                        {can.text && (
+                            <Button asChild variant="outline">
+                                <Link href={`/school/sms/bulk/create?announcement=${a.id}`}>
+                                    <MessageSquare className="size-4" /> Send by SMS
+                                </Link>
+                            </Button>
                         )}
                         {can.archive && (
                             <ConfirmDialog

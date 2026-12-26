@@ -230,7 +230,7 @@ export function AddonRequestDialog({ trigger, url, addons, currency }) {
                                 id="addon-quantity"
                                 type="number"
                                 min={1}
-                                max={1000}
+                                max={addon?.maxPerPurchase ?? 1000}
                                 value={form.data.quantity}
                                 onChange={(e) => form.setData('quantity', e.target.value)}
                             />

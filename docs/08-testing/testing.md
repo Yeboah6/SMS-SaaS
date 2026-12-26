@@ -283,3 +283,10 @@ Phase 12 also changed six earlier test files, each for a reason set out in a com
   refuses competing names (`message_templates`, `email_logs`, `sms_messages` and others).
 
 `tests/Pest.php` loads the new helpers and refreshes the database for the two new folders.
+
+## Phase 13 SMS, storage and add-on tests (Pest, `tests/Feature/Sms`, `tests/Feature/Storage`)
+
+Ten new test files (57 tests) plus `tests/js/sms.test.js` (4 Vitest tests); the list, what is mocked and what is not,
+and the three earlier test files changed are in
+[docs/16-sms-storage-and-addons/testing.md](../16-sms-storage-and-addons/testing.md). All SMS tests use the `fake`
+adapter only: **no SMS provider exists and no real SMS was sent.** Helpers are in `tests/Helpers/Sms.php`.

@@ -83,6 +83,10 @@ it('exposes no route that can confirm a payment or activate a subscription', fun
     // FeeCheckoutService (provider-hosted, the same verification as school/finance/online-payments), and return and
     // refresh only ask the provider; the receipt routes are read-only PDFs of the member's own receipts. None of them
     // marks anything paid or touches SaaS payments, billing actions or subscriptions.
+    // Phase 13, reviewed: webhooks/sms/{provider} receives SMS delivery reports, verified with the SMS provider's own
+    // webhook secret. It only sets the delivery status of a text already sent and, when the platform policy says so,
+    // returns the credits that text was charged (once). It never confirms a payment, credits purchased SMS, or touches
+    // billing actions, invoices or subscriptions.
     expect($routes->filter(fn ($r) => preg_match('/payment|paid|webhook|billing-action/i', $r->uri()))->map(fn ($r) => implode('|', $r->methods()).' '.$r->uri())->sort()->values()->all())->toBe([
         'GET|HEAD platform/billing/payments',
         'GET|HEAD platform/billing/payments/{payment}',
@@ -115,6 +119,7 @@ it('exposes no route that can confirm a payment or activate a subscription', fun
         'POST school/finance/payments/{payment}/refunds/{refund}/confirm',
         'POST school/finance/payments/{payment}/reverse',
         'POST webhooks/payments/{provider}',
+        'POST webhooks/sms/{provider}',
     ])
         ->and($routes->filter(fn ($r) => str_contains((string) $r->getActionName(), 'PaymentOutcome'))->count())->toBe(0);
 });

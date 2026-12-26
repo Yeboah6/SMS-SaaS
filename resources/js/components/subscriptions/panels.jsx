@@ -147,7 +147,7 @@ export function SmsPanel({ sms }) {
             {sms.other !== 0 && <Row label="Adjustments">{sms.other.toLocaleString('en-GB')}</Row>}
             <Row label="Balance">{sms.balance.toLocaleString('en-GB')}</Row>
             <p className="mt-3 text-[11px] text-muted-foreground">
-                Sending SMS arrives in a later phase; credits are recorded in the wallet ledger now.
+                Included allowance credits are used before purchased ones. The SMS page shows the full wallet history.
             </p>
         </Panel>
     );

@@ -40,6 +40,7 @@ export default function PlatformDashboard({
     recentActivity,
     subscriptions,
     payments,
+    sms,
     pending,
 }) {
     const user = usePage().props.auth.user;
@@ -290,7 +291,40 @@ export default function PlatformDashboard({
                     <PendingPanel title="Payments" message="Payment figures are visible to users with billing access." phase="Billing" />
                 )}
                 <PendingPanel title="Active students" message={pending.students.message} phase={pending.students.phase} />
-                <PendingPanel title="SMS usage" message={pending.sms.message} phase={pending.sms.phase} />
+                {sms ? (
+                    <section className="panel">
+                        <div className="flex items-center justify-between">
+                            <h2 className="panel-title">SMS usage</h2>
+                            <Button asChild variant="ghost" size="sm" className="text-primary">
+                                <Link href="/platform/sms">SMS</Link>
+                            </Button>
+                        </div>
+                        <div className="mt-3 space-y-3 text-xs">
+                            <div className="flex items-center justify-between">
+                                <span>Provider</span>
+                                <b className={sms.provider ? '' : 'text-destructive'}>{sms.provider ? 'Configured' : 'Not configured'}</b>
+                            </div>
+                            <div className="flex items-center justify-between">
+                                <span>Texts, last 30 days</span>
+                                <b>{sms.messages30d}</b>
+                            </div>
+                            <div className="flex items-center justify-between">
+                                <span>Failed, last 30 days</span>
+                                <b className={sms.failed30d > 0 ? 'text-destructive' : ''}>{sms.failed30d}</b>
+                            </div>
+                            <div className="flex items-center justify-between">
+                                <span>Credits used, last 30 days</span>
+                                <b>{sms.credits30d}</b>
+                            </div>
+                            <div className="flex items-center justify-between">
+                                <span>Credits in school wallets</span>
+                                <b>{sms.walletCredits}</b>
+                            </div>
+                        </div>
+                    </section>
+                ) : (
+                    <PendingPanel title="SMS usage" message="SMS figures are visible to users with SMS access." phase="SMS" />
+                )}
             </div>
 
             {notifications && (

@@ -9,7 +9,14 @@ use App\Http\Controllers\Platform\RoleController;
 use App\Http\Controllers\Platform\SchoolController;
 use App\Http\Controllers\Platform\SchoolOnboardingController;
 use App\Http\Controllers\Platform\SettingsController;
+use App\Http\Controllers\Platform\Sms\SchoolSmsController;
+use App\Http\Controllers\Platform\Sms\SmsOverviewController;
+use App\Http\Controllers\Platform\Sms\SmsProviderController;
+use App\Http\Controllers\Platform\Sms\SmsReconciliationController;
+use App\Http\Controllers\Platform\Sms\SmsSettingsController;
+use App\Http\Controllers\Platform\StorageController;
 use App\Http\Controllers\Platform\Subscriptions\AddonController;
+use App\Http\Controllers\Platform\Subscriptions\AddonPurchaseController;
 use App\Http\Controllers\Platform\Subscriptions\PlanController;
 use App\Http\Controllers\Platform\Subscriptions\SubscriptionController;
 use App\Http\Controllers\Platform\SupportTicketController;
@@ -88,6 +95,9 @@ Route::middleware('can:platform.settings.manage')->group(function () {
 Route::middleware('can:platform.subscriptions.view')->group(function () {
     Route::get('/plans', [PlanController::class, 'index'])->name('plans.index');
     Route::get('/addons', [AddonController::class, 'index'])->name('addons.index');
+    // Phase 13: every add-on purchase across schools, and storage use against each school's quota.
+    Route::get('/addons/purchases', AddonPurchaseController::class)->name('addons.purchases');
+    Route::get('/storage', StorageController::class)->name('storage.index');
     Route::get('/subscriptions', [SubscriptionController::class, 'index'])->name('subscriptions.index');
     Route::get('/subscriptions/activity', [SubscriptionController::class, 'activity'])->name('subscriptions.activity');
 });
@@ -150,3 +160,25 @@ Route::middleware(['can:platform.billing.refund', 'throttle:10,1'])->prefix('bil
     Route::post('/payments/{payment}/refunds', [BillingController::class, 'refund'])->name('payments.refund');
     Route::post('/refunds/{refund}/refresh', [BillingController::class, 'refreshRefund'])->name('refunds.refresh');
 });
+
+// SMS (Phase 13). Viewing needs platform.sms.view; providers, the SMS policy and wallet adjustments need
+// platform.sms.manage (the services check it again). Credentials are write-only: no route returns them.
+Route::middleware('can:platform.sms.view')->prefix('sms')->name('sms.')->group(function () {
+    Route::get('/', SmsOverviewController::class)->name('index');
+    Route::get('/providers', [SmsProviderController::class, 'index'])->name('providers.index');
+    Route::get('/settings', [SmsSettingsController::class, 'show'])->name('settings.show');
+    Route::get('/reconciliation', SmsReconciliationController::class)->name('reconciliation');
+    Route::get('/schools/{school}', [SchoolSmsController::class, 'show'])->name('schools.show');
+});
+Route::middleware('can:platform.sms.manage')->prefix('sms')->name('sms.')->group(function () {
+    Route::get('/providers/create', [SmsProviderController::class, 'create'])->name('providers.create');
+    Route::middleware('throttle:30,1')->group(function () {
+        Route::post('/providers', [SmsProviderController::class, 'store'])->name('providers.store');
+        Route::patch('/providers/{provider}', [SmsProviderController::class, 'update'])->name('providers.update');
+        Route::post('/providers/{provider}/status', [SmsProviderController::class, 'status'])->name('providers.status');
+        Route::post('/providers/{provider}/default', [SmsProviderController::class, 'makeDefault'])->name('providers.default');
+        Route::put('/settings', [SmsSettingsController::class, 'update'])->name('settings.update');
+        Route::post('/schools/{school}/adjust', [SchoolSmsController::class, 'adjust'])->name('schools.adjust');
+    });
+});
+Route::get('/sms/providers/{provider}', [SmsProviderController::class, 'show'])->middleware('can:platform.sms.view')->name('sms.providers.show');

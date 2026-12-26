@@ -5,7 +5,10 @@ namespace App\Http\Controllers\Platform;
 use App\Enums\Payments\PaymentStatus;
 use App\Http\Controllers\Controller;
 use App\Models\Payments\Payment;
+use App\Models\Sms\SmsMessage;
+use App\Models\Subscriptions\SmsWallet;
 use App\Services\Platform\PlatformDashboardService;
+use App\Services\Sms\SmsProviderManager;
 use App\Support\Money;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -21,13 +24,32 @@ class DashboardController extends Controller
             'subscriptions' => $dashboard->subscriptions(),
             // Recorded payments only (Phase 7), and only for users who may see billing.
             'payments' => $request->user()->can('platform.billing.view') ? $this->payments() : null,
+            // Phase 13: SMS figures from the SMS tables, for users who may see SMS.
+            'sms' => $request->user()->can('platform.sms.view') ? $this->sms() : null,
             // Sections whose data does not exist yet. They are shown as "pending", never with estimated numbers.
             'pending' => [
                 'revenue' => ['available' => false, 'phase' => 'Revenue reporting', 'message' => 'Recurring revenue (MRR/ARR) reporting is not built yet. Payments actually collected are listed under Billing and payments.'],
                 'students' => ['available' => false, 'phase' => 'Student management', 'message' => 'Active student enrolment counts appear once student enrolment exists.'],
-                'sms' => ['available' => false, 'phase' => 'Phase 13', 'message' => 'SMS usage and allowances appear once SMS is implemented.'],
             ],
         ]);
+    }
+
+    /**
+     * @return array{provider: bool, messages30d: int, failed30d: int, credits30d: int, walletCredits: int}
+     */
+    private function sms(): array
+    {
+        $usage = SmsMessage::query()->where('created_at', '>=', now()->subDays(30))
+            ->selectRaw("COUNT(*) as messages, COALESCE(SUM(status = 'failed'), 0) as failed, COALESCE(SUM(charged_credits - refunded_credits), 0) as credits")
+            ->first();
+
+        return [
+            'provider' => app(SmsProviderManager::class)->current() !== null,
+            'messages30d' => (int) ($usage->messages ?? 0),
+            'failed30d' => (int) ($usage->failed ?? 0),
+            'credits30d' => (int) ($usage->credits ?? 0),
+            'walletCredits' => (int) SmsWallet::query()->sum('balance'),
+        ];
     }
 
     /**

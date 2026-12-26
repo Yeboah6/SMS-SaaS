@@ -53,6 +53,8 @@ class AddonController extends Controller
             'description' => ['nullable', 'string', 'max:1000'],
             'type' => ['required', Rule::in(AddonType::values())],
             'unit_quantity' => ['nullable', 'integer', 'min:1', 'max:100000000'],
+            // Purchase rule: the most a school may buy in one request (blank = up to the general limit of 1000).
+            'max_per_purchase' => ['nullable', 'integer', 'min:1', 'max:1000'],
         ]);
 
         $addon = $catalogue->create($request->user(), $data);
@@ -86,6 +88,7 @@ class AddonController extends Controller
             'description' => ['nullable', 'string', 'max:1000'],
             'sort_order' => ['required', 'integer', 'min:0', 'max:1000'],
             'unit_quantity' => ['nullable', 'integer', 'min:1', 'max:100000000'],
+            'max_per_purchase' => ['nullable', 'integer', 'min:1', 'max:1000'],
         ]);
 
         $catalogue->update($request->user(), $addon, $data);

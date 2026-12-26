@@ -6,7 +6,7 @@
 |---|---|
 | In the app (`in_app`) | Stored at once in `notifications` (with `school_id`) through `SchoolNotice` and `SchoolDatabaseChannel`; works without a queue worker. Delivery row recorded as `sent`. |
 | Email (`email`) | Queued (`SchoolEmail`, `ShouldQueue`, dispatched after the surrounding transaction commits). Delivery row `queued` until the mailer accepts the message, then `sent`; `failed` when the retries run out. A member without a usable address is `skipped`. |
-| SMS (`sms`) | **Integration point only.** Counted as `sms_unavailable`, not sent, not logged per person, not charged. Phase 13. |
+| SMS (`sms`) | Phase 12: integration point only. **Phase 13:** sent through the SMS layer and charged to the wallet; `sms_unavailable` when the school cannot send; not used by announcements (bulk SMS instead). See [docs/16](../16-sms-storage-and-addons/sending-and-delivery.md). |
 
 All messages go through `SchoolNotifier::send(OutgoingMessage, recipients, render)`:
 

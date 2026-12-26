@@ -13,6 +13,7 @@ use App\Http\Controllers\School\Academic\SubjectController;
 use App\Http\Controllers\School\Academic\TeachingAssignmentController;
 use App\Http\Controllers\School\Academic\TimetableController;
 use App\Http\Controllers\School\AccessController;
+use App\Http\Controllers\School\AddonController;
 use App\Http\Controllers\School\Attendance\StaffAttendanceController;
 use App\Http\Controllers\School\Attendance\StudentAttendanceController;
 use App\Http\Controllers\School\BillingController;
@@ -61,6 +62,9 @@ use App\Http\Controllers\School\Settings\AcademicYearController;
 use App\Http\Controllers\School\Settings\GradingSystemController;
 use App\Http\Controllers\School\Settings\PeopleSettingsController;
 use App\Http\Controllers\School\Settings\SettingsController;
+use App\Http\Controllers\School\Sms\BulkSmsController;
+use App\Http\Controllers\School\Sms\SmsController;
+use App\Http\Controllers\School\StorageController;
 use App\Http\Controllers\School\SubscriptionController;
 use App\Services\Configuration\SchoolConfigurationService;
 use Illuminate\Support\Facades\Route;
@@ -95,7 +99,12 @@ Route::middleware(['can:subscription.manage', 'throttle:30,1'])->prefix('subscri
     Route::post('/changes/{change}/cancel', [SubscriptionController::class, 'cancelChange'])->name('changes.cancel');
     Route::post('/cancel', [SubscriptionController::class, 'cancel'])->name('cancel');
     Route::post('/addons', [SubscriptionController::class, 'purchaseAddon'])->name('addons.purchase');
+    // Phase 13: withdraw an add-on request that has not been paid (its invoice is cancelled with it).
+    Route::post('/addons/{purchase}/withdraw', [AddonController::class, 'withdraw'])->name('addons.withdraw');
 });
+
+// Phase 13: the school's add-ons (available, bought, payment state, entitlements). Buying uses the routes above.
+Route::get('/addons', [AddonController::class, 'index'])->middleware('can:subscription.view')->name('addons.index');
 
 // Billing (Phase 7): invoices, provider-hosted checkout, payment status and receipts. Amounts come from the invoice;
 // nothing here can mark a payment as paid without the provider confirming it.
@@ -678,3 +687,21 @@ Route::prefix('communication')->name('communication.')->group(function () {
 
     Route::get('/deliveries', [DeliveryController::class, 'index'])->middleware('can:communication.deliveries.view')->name('deliveries.index');
 });
+
+/*
+| Phase 13: SMS and storage. The wallet, the term allowances and the message log need sms.view (the text of a message
+| is shown only to sms.send holders); bulk SMS needs sms.send; the storage page needs storage.view. Top-ups and storage
+| add-ons are bought through the subscription add-on routes and paid through Billing (Phase 6 and 7).
+*/
+Route::middleware('can:sms.view')->prefix('sms')->name('sms.')->group(function () {
+    Route::get('/', [SmsController::class, 'index'])->name('index');
+    Route::get('/messages', [SmsController::class, 'messages'])->name('messages');
+});
+Route::middleware('can:sms.send')->prefix('sms/bulk')->name('sms.bulk.')->group(function () {
+    Route::get('/', [BulkSmsController::class, 'index'])->name('index');
+    Route::get('/create', [BulkSmsController::class, 'create'])->name('create');
+    Route::post('/create', [BulkSmsController::class, 'preview'])->middleware('throttle:30,1')->name('preview');
+    Route::post('/', [BulkSmsController::class, 'store'])->middleware('throttle:10,1')->name('store');
+    Route::get('/{batch}', [BulkSmsController::class, 'show'])->name('show');
+});
+Route::get('/storage', StorageController::class)->middleware('can:storage.view')->name('storage.index');
