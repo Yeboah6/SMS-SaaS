@@ -17,7 +17,7 @@ means the balance itself can never be below zero in the database (the service re
 | `top_up` | + (all purchased) | `PaymentOutcomeHandler` → `SubscriptionEngine::activateAddons`, after a verified payment |
 | `consumption` | − (included first) | `SmsSender`, when a text is handed to the provider (reference `sms:{message}`) |
 | `refund` | + (same buckets as the charge) | `SmsSender`, when a charged text failed (reference derived from the charge) |
-| `expiry` | − (included only) | `SmsAllowanceService::expireDue`, under the `term_end` policy (reference `expiry:{allowance}`) |
+| `expiry` | − (included only) | `SmsAllowanceService::expireDue`, under the `term_end` policy, the default (reference `expiry:{allowance}`) |
 | `adjustment` | ± (bucket chosen) | `SmsWalletService::adjust`, by a platform SMS manager, with a reason (reference `adjust:{uuid}`) |
 
 Every entry with a reference is written once: a repeated call returns the first entry (and a repeated adjustment is
@@ -39,7 +39,29 @@ Phase 13 adds two platform policy settings (Platform → SMS → Settings):
 | Setting | Default | Meaning |
 |---|---|---|
 | `allowance_during_trial` | on (`config/subscriptions.php`) | Whether trial subscriptions receive the allowance |
-| `allowance_expiry` | `carry_over` | `carry_over`: unused included credits stay (Phase 6 behaviour). `term_end`: once a term is no longer the school's active term, what is left of its allowance expires (one `expiry` entry, audited `platform.subscription.sms_allowance_expired`) before the next allowance is allocated. Purchased credits never expire. |
+| `allowance_expiry` | `term_end` (Phase 13.1; confirmed commercial policy) | `term_end`: when a term ends, what is left of its allowance expires (one `expiry` entry, audited `platform.subscription.sms_allowance_expired`) before the next allowance is allocated. `carry_over`: unused included credits stay (the Phase 6 behaviour, still selectable). Purchased credits never expire. |
+
+### When a term ends (`term_end`)
+
+A term has ended at the first of:
+
+- the school closes it, or activates the next term (it is no longer the school's active term);
+- its end date has passed (on the day after its last day; the application timezone, `Africa/Accra`).
+
+`subscriptions:allocate-sms` runs every night at 01:30 (scheduler) in the platform context and first expires the
+allowance of every term that has ended, school by school, in each school's own wallet; then it allocates the
+allowance of each school's active term. So included credits expire in the night after a term's last day at the
+latest, and before the next term's allowance arrives. Further rules:
+
+- **Once**: the expiry entry's reference is `expiry:{allowance id}` (unique per school), checked again under the
+  wallet row lock, so a repeated or overlapping run writes nothing more.
+- **Only what is left** of that term's allowance is removed (included credits are spent oldest allowance first);
+  purchased credits and refunds of purchased credits are never touched.
+- **No allowance for a term that has already ended** (`term_ended`), even while the school still shows it as running,
+  so an allowance never arrives only to expire the next night.
+- A term whose dates are changed after its allowance expired does not get the expired credits back (the ledger is
+  append-only); a platform SMS manager can adjust the wallet with a reason if that is agreed.
+- Monthly renewals never reset, add to or expire the allowance: it belongs to the term.
 
 ## Top-ups
 

@@ -10,12 +10,15 @@ use App\Models\Audit\PlatformAuditLog;
 use App\Models\Subscriptions\SmsWalletTransaction;
 use App\Models\Subscriptions\SubscriptionBillingAction;
 use App\Models\Subscriptions\SubscriptionPlan;
+use App\Services\Sms\SmsSettings;
 use App\Services\Subscriptions\AddonCatalogueService;
 use App\Services\Subscriptions\PlanCatalogueService;
 use App\Services\Subscriptions\SmsAllowanceService;
 use App\Services\Subscriptions\SmsWalletService;
 use App\Services\Subscriptions\SubscriptionService;
+use App\Services\Tenancy\SchoolContext;
 use Illuminate\Auth\Access\AuthorizationException;
+use Illuminate\Console\Scheduling\Schedule;
 use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
@@ -24,7 +27,8 @@ use Inertia\Testing\AssertableInertia as Assert;
 
 /*
 | Phase 13: the SMS wallet. Credits come only from the term allowance, verified top-up payments and audited platform
-| adjustments; schools can read their wallet but have no way to change it. Unused allowance follows the platform policy.
+| adjustments; schools can read their wallet but have no way to change it. Unused allowance follows the platform policy:
+| Phase 13.1 makes "term_end" the default (confirmed commercial policy); "carry_over" stays available.
 */
 
 const PLATFORM_SMS = 'http://admin.platform.test/platform/sms';
@@ -37,7 +41,8 @@ beforeEach(function () {
     pricePlan('starter', '300.00');
     inPlatform(fn () => app(PlanCatalogueService::class)->update(subscriptionAdmin(), planByCode('starter'), ['sms_allowance_per_term' => 500]));
     $this->term = $this->fixture['brightTerm'];
-    inPlatform(fn () => $this->term->forceFill(['status' => AcademicStatus::Active])->save());
+    // Term 1 runs until Friday 8 January 2027 (the tests start on the 5th).
+    inPlatform(fn () => $this->term->forceFill(['status' => AcademicStatus::Active, 'start_date' => '2026-09-07', 'end_date' => '2027-01-08'])->save());
     $this->travelTo(now()->setDate(2027, 1, 5)->setTime(9, 0));
     $this->proprietor = schoolManager($this->bright);
 });
@@ -56,7 +61,89 @@ function spend($school, int $credits): void
     inPlatform(fn () => app(SmsWalletService::class)->consume($school, $credits, ['reference' => 'test-spend:'.Str::random(8), 'description' => 'Test use']));
 }
 
-it('carries an unused allowance over by default and never resets it on monthly renewals', function () {
+it('expires what is left of a term\'s allowance by default when the term is closed, once, and never purchased credits', function () {
+    expect(config('sms.defaults.allowance_expiry'))->toBe('term_end')
+        ->and(inPlatform(fn () => app(SmsSettings::class)->get('allowance_expiry')))->toBe('term_end');
+
+    activeSubscription($this->bright);
+    $this->artisan('subscriptions:allocate-sms')->assertSuccessful();
+    spend($this->bright, 100);
+    smsCredits($this->bright, 50);
+
+    // While the term is running nothing expires.
+    $this->artisan('subscriptions:allocate-sms')->assertSuccessful();
+    expect(smsWallet($this->bright)['balance'])->toBe(450);
+
+    // The school closes term 1 and starts term 2: what is left of term 1's allowance expires before term 2's is given.
+    nextTerm($this);
+    $this->artisan('subscriptions:allocate-sms')->assertSuccessful();
+    $this->artisan('subscriptions:allocate-sms')->assertSuccessful();
+
+    $wallet = smsWallet($this->bright);
+    $expiry = inSchool($this->bright, fn () => SmsWalletTransaction::query()->where('type', SmsTransactionType::Expiry->value)->get());
+
+    expect($expiry)->toHaveCount(1)
+        ->and($expiry->first()->credits)->toBe(-400)
+        ->and($expiry->first()->included_credits)->toBe(-400)
+        ->and($wallet['includedRemaining'])->toBe(500)
+        ->and($wallet['purchasedRemaining'])->toBe(50)
+        ->and($wallet['balance'])->toBe(550)
+        ->and($wallet['ledgerTotal'])->toBe($wallet['balance'])
+        ->and(inPlatform(fn () => PlatformAuditLog::query()->where('action', 'platform.subscription.sms_allowance_expired')->count()))->toBe(1);
+
+    // Expiring the same allowance again changes nothing.
+    $allowance = inSchool($this->bright, fn () => SmsWalletTransaction::query()->where('type', SmsTransactionType::Allowance->value)->where('academic_term_id', $this->term->id)->sole());
+    inPlatform(fn () => app(SmsWalletService::class)->expireAllowance($this->bright, $allowance));
+    expect(smsWallet($this->bright)['balance'])->toBe(550)
+        ->and(inSchool($this->bright, fn () => SmsWalletTransaction::query()->where('type', SmsTransactionType::Expiry->value)->count()))->toBe(1);
+});
+
+it('expires an allowance after the term\'s end date even when the term was not closed, school by school, from the daily job', function () {
+    activeSubscription($this->bright);
+    activeSubscription($this->royal);
+    $royalTerm = $this->fixture['royalTerm'];
+    inPlatform(fn () => $royalTerm->forceFill(['status' => AcademicStatus::Active, 'start_date' => '2026-09-07', 'end_date' => '2027-04-01'])->save());
+
+    // The daily job (01:30) runs in the platform context and handles every school in its own wallet.
+    $event = collect(app(Schedule::class)->events())->first(fn ($e) => str_contains((string) $e->command, 'subscriptions:allocate-sms'));
+    expect($event)->not->toBeNull()->and($event->expression)->toBe('30 1 * * *');
+
+    $this->artisan('subscriptions:allocate-sms')->assertSuccessful();
+    spend($this->bright, 100);
+    smsCredits($this->bright, 50);
+    smsCredits($this->royal, 30);
+
+    // 8 January is term 1's last day: still running.
+    $this->travelTo(now()->setDate(2027, 1, 8)->setTime(1, 30));
+    $this->artisan('subscriptions:allocate-sms')->assertSuccessful();
+    expect(smsWallet($this->bright)['balance'])->toBe(450);
+
+    // The next night it has ended, although the school has not closed it yet.
+    $this->travelTo(now()->setDate(2027, 1, 9)->setTime(1, 30));
+    $this->artisan('subscriptions:allocate-sms')->assertSuccessful();
+    $this->artisan('subscriptions:allocate-sms')->assertSuccessful();
+
+    $bright = smsWallet($this->bright);
+    $royal = smsWallet($this->royal);
+    expect($bright['balance'])->toBe(50)
+        ->and($bright['includedRemaining'])->toBe(0)
+        ->and($bright['purchasedRemaining'])->toBe(50)
+        ->and($bright['expired'])->toBe(400)
+        ->and($bright['ledgerTotal'])->toBe(50)
+        // Royal's term is still running: its allowance and purchased credits are untouched.
+        ->and($royal['balance'])->toBe(530)
+        ->and($royal['includedRemaining'])->toBe(500)
+        ->and($royal['expired'])->toBe(0)
+        ->and(inPlatform(fn () => SmsWalletTransaction::query()->where('type', SmsTransactionType::Expiry->value)->pluck('school_id')->all()))->toBe([$this->bright->id])
+        ->and(app(SchoolContext::class)->hasSchool())->toBeFalse();
+
+    // A term that has ended gives no (new) allowance, even while it is still marked as running.
+    expect(inPlatform(fn () => app(SmsAllowanceService::class)->allocate($this->bright, $this->term)))->toBe('term_ended')
+        ->and(inSchool($this->bright, fn () => SmsWalletTransaction::query()->where('type', SmsTransactionType::Allowance->value)->count()))->toBe(1);
+});
+
+it('carries an unused allowance over when the platform chooses carry-over', function () {
+    smsPolicy(['allowance_expiry' => 'carry_over']);
     activeSubscription($this->bright);
     $this->artisan('subscriptions:allocate-sms')->assertSuccessful();
     spend($this->bright, 100);
@@ -72,33 +159,6 @@ it('carries an unused allowance over by default and never resets it on monthly r
         ->and($wallet['purchasedRemaining'])->toBe(50)
         ->and($wallet['expired'])->toBe(0)
         ->and($wallet['ledgerTotal'])->toBe($wallet['balance']);
-});
-
-it('expires what is left of a term\'s allowance once, under the term-end policy, and never purchased credits', function () {
-    smsPolicy(['allowance_expiry' => 'term_end']);
-    activeSubscription($this->bright);
-    $this->artisan('subscriptions:allocate-sms')->assertSuccessful();
-    spend($this->bright, 100);
-    smsCredits($this->bright, 50);
-
-    // While the term is active nothing expires.
-    $this->artisan('subscriptions:allocate-sms')->assertSuccessful();
-    expect(smsWallet($this->bright)['balance'])->toBe(450);
-
-    nextTerm($this);
-    $this->artisan('subscriptions:allocate-sms')->assertSuccessful();
-    $this->artisan('subscriptions:allocate-sms')->assertSuccessful();
-
-    $wallet = smsWallet($this->bright);
-    $expiry = inSchool($this->bright, fn () => SmsWalletTransaction::query()->where('type', SmsTransactionType::Expiry->value)->get());
-
-    expect($expiry)->toHaveCount(1)
-        ->and($expiry->first()->credits)->toBe(-400)
-        ->and($wallet['includedRemaining'])->toBe(500)
-        ->and($wallet['purchasedRemaining'])->toBe(50)
-        ->and($wallet['balance'])->toBe(550)
-        ->and($wallet['ledgerTotal'])->toBe($wallet['balance'])
-        ->and(inPlatform(fn () => PlatformAuditLog::query()->where('action', 'platform.subscription.sms_allowance_expired')->count()))->toBe(1);
 });
 
 it('gives trials the allowance only when the platform policy says so, and nothing without access', function () {

@@ -290,3 +290,15 @@ Ten new test files (57 tests) plus `tests/js/sms.test.js` (4 Vitest tests); the 
 and the three earlier test files changed are in
 [docs/16-sms-storage-and-addons/testing.md](../16-sms-storage-and-addons/testing.md). All SMS tests use the `fake`
 adapter only: **no SMS provider exists and no real SMS was sent.** Helpers are in `tests/Helpers/Sms.php`.
+
+### Phase 13.1 (confirmed commercial policies)
+
+Included SMS credits now expire at term end by default, and storage that is not configured refuses uploads (never
+unlimited). Tests that relied on the old defaults were adjusted, and new tests were added for expiry after the end
+date, the daily schedule, two schools, unconfigured storage, trials, add-ons and access to existing files. The list
+and the reasons are in [docs/16-sms-storage-and-addons/testing.md](../16-sms-storage-and-addons/testing.md#phase-131-changes-to-tests).
+Shared fixture: `peopleSchools()` gives subscribed schools 100 MB of negotiated storage (`setStorage()`).
+Full suite after 13.1: 806 tests, 805 passed, 1 failed (8,453 assertions). The failure is a random fixture in
+`Platform/SchoolManagementTest` that predates Phase 13 ("Zebra Academy" gets a random school type and is public 1 time
+in 4). That fixture was then fixed (Zebra Academy is `private`, assertions unchanged) and the file passes on its
+own (24 tests); the full suite was not run again. Details in the Phase 13 testing page.

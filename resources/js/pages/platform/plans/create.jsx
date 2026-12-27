@@ -66,7 +66,11 @@ export default function PlanCreate() {
                 <div className="grid gap-4 sm:grid-cols-3">
                     {!form.data.has_custom_capacity && field('base_student_capacity', 'Student capacity')}
                     {field('sms_allowance_per_term', 'SMS allowance per term', 'Leave empty if not set yet.')}
-                    {field('storage_quota_mb', 'Storage (MB)', 'Leave empty if not set yet.')}
+                    {field(
+                        'storage_quota_mb',
+                        'Storage (MB)',
+                        'Leave empty while it is not decided: storage is then not configured, and schools on this plan cannot upload files until it is set. Empty never means unlimited.',
+                    )}
                 </div>
                 <div className="flex justify-end">
                     <Button type="submit" disabled={form.processing}>

@@ -194,6 +194,11 @@ export default function PlanShow({ plan, inUse, subscriptions, featureCatalogue,
                                     onChange={(e) => details.setData('storage_quota_mb', e.target.value)}
                                 />
                                 <InputError message={details.errors.storage_quota_mb} />
+                                {plan.storageQuotaMb === null && (
+                                    <p className="text-[10px] text-destructive">
+                                        Not configured: schools on this plan cannot upload files until storage is set.
+                                    </p>
+                                )}
                             </div>
                         </div>
                         <p className="text-[10px] text-muted-foreground">Staff accounts are unlimited on every plan.</p>

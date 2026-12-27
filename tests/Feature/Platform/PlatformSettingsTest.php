@@ -2,6 +2,7 @@
 
 use App\Enums\PlatformRole;
 use App\Models\Audit\PlatformAuditLog;
+use App\Models\Platform\School;
 use App\Models\Platform\SystemSetting;
 use App\Services\Platform\PlatformSettings;
 use Illuminate\Http\UploadedFile;
@@ -20,7 +21,9 @@ it('shows the defaults, with GHS as the default currency', function () {
         ->where('values.general_default_currency', 'GHS')
         ->where('values.regional_default_country', 'GH')
         ->where('values.regional_supported_currencies', ['GHS'])
-        ->where('platform.schoolSuffix', 'platform.test')
+        ->where('hosts.schoolSuffix', 'platform.test')
+        // The shared platform brand (sidebar logo) must not be replaced by a page prop.
+        ->where('platform.name', app(PlatformSettings::class)->get('general.platform_name'))
         ->missing('values.general_logo_path'));
 });
 
@@ -35,7 +38,7 @@ it('saves settings and uses them for new schools', function () {
     $this->actingAs($this->super)->post("{$this->host}/schools", [
         'name' => 'Lagos Prep', 'code' => 'LGP-1', 'type' => 'private', 'email' => 'a@b.test', 'phone' => null, 'country' => 'NG', 'region' => null, 'district' => null, 'slug' => 'lagosprep',
     ]);
-    $school = inPlatform(fn () => App\Models\Platform\School::where('code', 'LGP-1')->firstOrFail());
+    $school = inPlatform(fn () => School::where('code', 'LGP-1')->firstOrFail());
 
     expect($school->timezone)->toBe('Africa/Lagos')->and($school->currency)->toBe('NGN');
 });

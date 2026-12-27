@@ -39,8 +39,11 @@ export default function StorageIndex({ storage, recent, storageAddons, purchases
                 </section>
                 <section className="panel text-sm">
                     <h2 className="panel-title mb-3">Quota</h2>
-                    {storage.state === 'unlimited' ? (
-                        <p className="text-xs text-muted-foreground">No storage limit is set for this school’s plan.</p>
+                    {!storage.configured ? (
+                        <p className="text-xs text-muted-foreground">
+                            No storage allowance is configured for this school, so new uploads are refused. Documents, photos and
+                            attachments already stored can still be opened and downloaded.
+                        </p>
                     ) : (
                         <dl className="space-y-1">
                             <div className="flex justify-between">
@@ -57,7 +60,7 @@ export default function StorageIndex({ storage, recent, storageAddons, purchases
                             </div>
                         </dl>
                     )}
-                    {!storage.subscriptionActive && storage.state !== 'unlimited' && (
+                    {!storage.subscriptionActive && storage.configured && (
                         <p className="mt-3 text-xs text-muted-foreground">
                             The subscription is not active, so only the plan’s own storage counts. Files already stored are kept.
                         </p>

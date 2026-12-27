@@ -13,16 +13,22 @@ use App\Models\Subscriptions\SubscriptionPlan;
 use App\Services\Storage\SchoolStorageUsage;
 use App\Services\Subscriptions\AddonCatalogueService;
 use App\Services\Subscriptions\AddonPurchaseService;
+use App\Services\Subscriptions\EntitlementService;
 use App\Services\Subscriptions\PlanCatalogueService;
 use App\Services\Subscriptions\SubscriptionService;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Validation\ValidationException;
 use Inertia\Testing\AssertableInertia as Assert;
 
 /*
 | Phase 13: storage usage and quotas. Every school upload is recorded (category, size, who) through
 | SchoolStorageUsage; the quota is the plan's storage plus paid storage add-ons while the subscription grants access.
 | Files stay private and stay where they are; usage goes down only when a file is actually deleted.
+| Phase 13.1: storage that is not configured (no storage set for the plan, or no subscription) is never unlimited: new
+| uploads are refused with an explanation, and existing files stay available. peopleSchools() gives Bright Future
+| 100 MB of its own (negotiated) storage; the Starter plan has none until a test sets it. A plan's storage cannot be
+| lowered or removed while schools use it (Phase 6 rule), so tests start from an unconfigured plan.
 */
 
 const KB600 = 600 * 1024;
@@ -78,7 +84,8 @@ it('records each upload once with its category, size and uploader, and shows usa
         ->and($file->uploaded_by)->toBe($this->manager->id)
         ->and($file->path)->toBe($document->path)
         ->and(storageOf($this->bright)['usedBytes'])->toBe(KB600)
-        ->and(storageOf($this->bright)['state'])->toBe('unlimited');
+        ->and(storageOf($this->bright)['quotaBytes'])->toBe(100 * 1024 * 1024)
+        ->and(storageOf($this->bright)['state'])->toBe('ok');
 
     $page = $this->actingAs($this->manager)->get(BRIGHT_SCHOOL.'/storage')->assertOk()
         ->assertInertia(fn (Assert $p) => $p->component('school/storage/index')->where('storage.usedBytes', KB600)->has('recent', 1)->where('recent.0.uploadedBy', $this->manager->name));
@@ -117,6 +124,7 @@ it('counts a replaced photo or logo once and frees the storage of a removed file
 });
 
 it('refuses an upload that does not fit, removes the written file again, and counts storage add-ons only once paid', function () {
+    setStorage($this->bright, null);
     planStorage(1);
     uploadDocument($this, 'First')->assertSessionHasNoErrors();
     // Each upload is checked again under the school lock with the usage recorded before it, so two uploads that each
@@ -129,6 +137,9 @@ it('refuses an upload that does not fit, removes the written file again, and cou
         ->and(inSchool($this->bright, fn () => SchoolDocument::query()->count()))->toBe(1)
         ->and(storageOf($this->bright)['quotaBytes'])->toBe(1024 * 1024)
         ->and(storageOf($this->bright)['state'])->toBe('ok');
+    // The file that did fit can still be opened while the next one is refused.
+    $first = inSchool($this->bright, fn () => SchoolDocument::query()->sole());
+    $this->actingAs($this->manager)->get("{$this->url}/documents/{$first->public_id}")->assertOk()->assertDownload('first.pdf');
 
     // A storage add-on that is requested but not paid adds nothing.
     $addon = storageAddon(1);
@@ -148,17 +159,86 @@ it('refuses an upload that does not fit, removes the written file again, and cou
     expect(inSchool($this->bright, fn () => StoredFile::query()->current()->count()))->toBe(2);
 });
 
-it('treats a plan without storage as unlimited, also after a storage add-on', function () {
-    planStorage(null);
+it('refuses new uploads while the plan has no storage configured, explains why, and keeps existing files available', function () {
+    uploadDocument($this, 'Report')->assertSessionHasNoErrors();
+    $document = inSchool($this->bright, fn () => SchoolDocument::query()->sole());
+    // A storage add-on bought while the plan had storage.
     $addon = storageAddon(1);
     $purchase = inSchool($this->bright, fn () => app(AddonPurchaseService::class)->request($this->manager, $this->bright, $addon, 1));
     confirmPayment(inPlatform(fn () => SubscriptionBillingAction::query()->forSchool($this->bright)->findOrFail($purchase->billing_action_id)));
 
-    uploadDocument($this, 'First')->assertSessionHasNoErrors();
+    // The negotiated storage is removed and the plan has none configured.
+    setStorage($this->bright, null);
+    $storage = storageOf($this->bright);
+    expect($storage['quotaBytes'])->toBeNull()
+        ->and($storage['configured'])->toBeFalse()
+        ->and($storage['state'])->toBe('not_configured')
+        ->and($storage['notice'])->toBe(SchoolStorageUsage::NOT_CONFIGURED)
+        // The paid add-on does not turn the unconfigured plan into a quota (or into unlimited storage).
+        ->and($storage['addonMb'])->toBe(1)
+        ->and(inPlatform(fn () => app(EntitlementService::class)->for($this->bright))->storageQuotaMb())->toBeNull()
+        // Existing files are still counted, the soft-deleted ones included.
+        ->and($storage['usedBytes'])->toBe(KB600);
+
+    // Every kind of upload is refused with the explanation, and nothing is written.
+    uploadDocument($this, 'Second')->assertSessionHasErrors(['file' => SchoolStorageUsage::NOT_CONFIGURED]);
+    $this->actingAs($this->manager)->post("{$this->url}/photo", ['photo' => UploadedFile::fake()->image('a.png', 80, 80)->size(40)])
+        ->assertSessionHasErrors(['photo' => SchoolStorageUsage::NOT_CONFIGURED]);
+    $this->actingAs($this->manager)->post(BRIGHT_SCHOOL.'/settings/branding/logo', ['logo' => UploadedFile::fake()->image('logo.png', 256, 256)->size(20)])
+        ->assertSessionHasErrors(['logo' => SchoolStorageUsage::NOT_CONFIGURED]);
+    expect(inSchool($this->bright, fn () => StoredFile::query()->count()))->toBe(1)
+        ->and(inSchool($this->bright, fn () => SchoolDocument::query()->count()))->toBe(1)
+        ->and($this->disk->allFiles("schools/{$this->bright->id}"))->toHaveCount(1);
+
+    // Existing files can still be opened and downloaded, and the pages explain the state.
+    $this->actingAs($this->manager)->get("{$this->url}/documents/{$document->public_id}")->assertOk()->assertDownload('report.pdf');
+    $this->actingAs($this->manager)->get(BRIGHT_SCHOOL.'/storage')->assertOk()
+        ->assertInertia(fn (Assert $p) => $p->where('storage.configured', false)->where('storage.notice', SchoolStorageUsage::NOT_CONFIGURED)->where('storageAddons', []));
+    $this->actingAs($this->manager)->get(BRIGHT_SCHOOL.'/addons')->assertOk()
+        ->assertInertia(fn (Assert $p) => $p->where('storage.configured', false)->where('available', fn ($available) => collect($available)->where('type', AddonType::Storage->value)->isEmpty()));
+
+    // No more storage can be bought until the plan's storage is configured.
+    expect(fn () => inSchool($this->bright, fn () => app(AddonPurchaseService::class)->request($this->manager, $this->bright, $addon, 1)))
+        ->toThrow(ValidationException::class, 'Storage can be added once the storage allowance of the plan has been configured.');
+
+    // The platform sees the school as not configured, and the plan as having no storage set.
+    $this->actingAs(makePlatformUser(PlatformRole::BillingAdministrator))->get('http://admin.platform.test/platform/storage')->assertOk()
+        ->assertInertia(fn (Assert $p) => $p->where('schools.data.0.name', $this->bright->name)->where('schools.data.0.configured', false)->where('schools.data.0.quotaBytes', null));
+    $this->actingAs(subscriptionAdmin())->get('http://admin.platform.test/platform/plans')->assertOk()
+        ->assertInertia(fn (Assert $p) => $p->where('plans', fn ($plans) => collect($plans)->firstWhere('code', 'starter')['storageQuotaMb'] === null));
+
+    // Setting the plan's storage again lets uploads through (plan storage + the paid add-on).
+    planStorage(2);
     uploadDocument($this, 'Second')->assertSessionHasNoErrors();
-    expect(storageOf($this->bright)['quotaBytes'])->toBeNull()->and(storageOf($this->bright)['state'])->toBe('unlimited')
-        // A school without a subscription has no limit either.
-        ->and(storageOf($this->royal)['quotaBytes'])->toBeNull();
+    expect(storageOf($this->bright)['quotaBytes'])->toBe(3 * 1024 * 1024)->and(storageOf($this->bright)['configured'])->toBeTrue()
+        // Once set, the storage of a plan that schools use cannot be removed (or lowered) again (Phase 6 rule).
+        ->and(fn () => planStorage(null))->toThrow(ValidationException::class)
+        ->and(storageOf($this->bright)['configured'])->toBeTrue();
+});
+
+it('refuses uploads of a school without a subscription and gives a trial the storage of its plan', function () {
+    $royalAdmin = schoolManager($this->royal);
+    $logo = fn () => $this->actingAs($royalAdmin)->post(ROYAL_SCHOOL.'/settings/branding/logo', ['logo' => UploadedFile::fake()->image('logo.png', 256, 256)->size(20)]);
+
+    expect(storageOf($this->royal)['configured'])->toBeFalse()->and(storageOf($this->royal)['notice'])->toBe(SchoolStorageUsage::NO_SUBSCRIPTION);
+    $logo()->assertSessionHasErrors(['logo' => SchoolStorageUsage::NO_SUBSCRIPTION]);
+
+    // A trial uses the storage configured for the plan it was started on.
+    inSchool($this->royal, fn () => app(SubscriptionService::class)->startTrial($royalAdmin, $this->royal, planByCode('standard')));
+    expect(storageOf($this->royal)['configured'])->toBeFalse()->and(storageOf($this->royal)['notice'])->toBe(SchoolStorageUsage::NOT_CONFIGURED);
+    $logo()->assertSessionHasErrors(['logo' => SchoolStorageUsage::NOT_CONFIGURED]);
+
+    configurePlanStorage('standard', 5);
+    expect(storageOf($this->royal)['quotaBytes'])->toBe(5 * 1024 * 1024)->and(storageOf($this->royal)['state'])->toBe('ok');
+    $logo()->assertSessionHasNoErrors();
+    expect(storageOf($this->royal)['usedBytes'])->toBe(20 * 1024)
+        // Another school's configuration changes nothing here.
+        ->and(storageOf($this->bright)['quotaBytes'])->toBe(100 * 1024 * 1024);
+
+    // Plan management shows which plans have storage configured.
+    $this->actingAs(subscriptionAdmin())->get('http://admin.platform.test/platform/plans')->assertOk()
+        ->assertInertia(fn (Assert $p) => $p->where('plans', fn ($plans) => collect($plans)->firstWhere('code', 'standard')['storageQuotaMb'] === 5
+            && collect($plans)->firstWhere('code', 'professional')['storageQuotaMb'] === null));
 });
 
 it('records files that were stored before tracking once, without moving them', function () {

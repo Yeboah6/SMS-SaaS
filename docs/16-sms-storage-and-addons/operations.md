@@ -8,7 +8,10 @@
 4. In Platform → SMS → Settings, review the policy (credits per segment, allowance expiry and trials, undelivered
    refunds, length and recipient limits, delivery-report window).
 5. In Platform → Add-ons, create and price the SMS credit packs, storage, training and onboarding add-ons that are
-   actually sold, and offer them on the right plans. Set plan storage in Platform → Plans if storage is to be limited.
+   actually sold, and offer them on the right plans.
+6. **Set the storage of every plan** in Platform → Plans and pricing (Phase 13.1): until a plan's storage is set,
+   schools on it cannot upload any file (documents, photos, logos, attachments, imports); existing files stay
+   available. Storage cannot be lowered or removed later while schools use the plan. No quantity is preset.
 6. SMS stays unavailable until a real provider adapter exists and is configured (see [sms-providers.md](sms-providers.md)).
 
 ## Queue
@@ -31,7 +34,7 @@ are handed to the provider during the web request.
 
 | Command | When | Does |
 |---|---|---|
-| `subscriptions:allocate-sms` | daily 01:30 | expires unused allowance under `term_end`, then allocates each active term's allowance once |
+| `subscriptions:allocate-sms` | daily 01:30 | expires what is left of the allowance of every term that has ended (closed, replaced or past its end date) under `term_end`, the default, then allocates each active, not yet ended term's allowance once |
 | `sms:process` | every 10 minutes | re-queues lost texts, fails interrupted sends with credits returned, checks or closes delivery reports |
 | `storage:scan` | manual | records existing files once |
 

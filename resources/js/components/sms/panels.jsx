@@ -54,7 +54,7 @@ export function PolicyNote({ policy }) {
             <li>Included allowance credits are used before purchased credits.</li>
             <li>
                 {policy.allowanceExpiry === 'term_end'
-                    ? 'What is left of a term’s allowance expires when the term ends. Purchased credits do not expire.'
+                    ? 'What is left of a term’s allowance expires when the term ends (when the term is closed or the next term starts, or after its end date). Purchased credits do not expire.'
                     : 'What is left of a term’s allowance carries over to the next term. Purchased credits do not expire.'}
             </li>
         </ul>
@@ -254,15 +254,14 @@ export function PurchaseTable({ rows, can, showSchool = false, empty = 'Nothing 
     );
 }
 
-/** Storage used against the quota, with the warning and full states. */
+/** Storage used against the quota, with the warning, full and not-configured states. */
 export function StorageMeter({ storage }) {
-    if (storage.state === 'unlimited') {
+    if (!storage.configured) {
         return (
             <div>
                 <p className="text-2xl font-semibold">{formatBytes(storage.usedBytes)}</p>
-                <p className="mt-1 text-xs text-muted-foreground">
-                    {storage.files.toLocaleString('en-GB')} files. No storage limit applies to this school’s plan.
-                </p>
+                <p className="mt-1 text-xs text-muted-foreground">{storage.files.toLocaleString('en-GB')} files</p>
+                <p className="mt-2 text-xs text-destructive">{storage.notice}</p>
             </div>
         );
     }

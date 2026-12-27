@@ -64,6 +64,12 @@ class AddonPurchaseService
                 throw ValidationException::withMessages(['addon' => 'This add-on is not fully configured yet.']);
             }
 
+            // Phase 13.1: storage add-ons add to the plan's storage allowance. While that is not configured uploads are
+            // refused anyway, so the school would pay for storage it cannot use.
+            if ($addon->type === AddonType::Storage && $subscription->baseStorageMb() === null) {
+                throw ValidationException::withMessages(['addon' => 'Storage can be added once the storage allowance of the plan has been configured.']);
+            }
+
             if ($addon->max_per_purchase !== null && $quantity > $addon->max_per_purchase) {
                 throw ValidationException::withMessages(['quantity' => "At most {$addon->max_per_purchase} of this add-on can be bought at a time."]);
             }

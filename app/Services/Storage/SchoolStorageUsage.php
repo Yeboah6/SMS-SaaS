@@ -26,12 +26,14 @@ use Throwable;
  * service that stores a school file calls store() instead of writing to the disk itself, and delete() to remove one.
  *
  * Quota (bytes):
- * - with an active subscription (trial, active, grace): the plan's storage (or the school's negotiated storage) plus
- *   active storage add-ons (EntitlementService);
+ * - with a subscription that grants access (trial, active, grace): the plan's storage (or the school's negotiated
+ *   storage) plus active storage add-ons (EntitlementService). A trial uses the storage of the plan it was started on;
  * - with a subscription that no longer grants access: the plan's own storage only (add-ons ended with the period);
  *   files are kept and stay available;
- * - no storage set on the plan, or no subscription at all: no limit (usage is still recorded); storage add-ons bought
- *   by such a school stay recorded as entitlements but do not create a limit.
+ * - Phase 13.1: no storage configured for the plan (and none negotiated), or no subscription at all: NOT CONFIGURED,
+ *   never unlimited. New uploads are refused with an explanation until the platform sets the plan's storage; usage is
+ *   still recorded, and existing files can still be opened and downloaded. Storage add-ons never turn an unconfigured
+ *   plan into a quota (they add to a configured one).
  *
  * Enforcement: the file is written first, then, with the school row locked, usage plus the new file (minus the file it
  * replaces) is compared with the quota and the file recorded, or removed again and refused. Concurrent uploads of one
@@ -109,16 +111,18 @@ class SchoolStorageUsage
         });
     }
 
-    /** Bytes the school may use, or null when no limit applies. */
+    public const NO_SUBSCRIPTION = 'This school has no subscription yet, so no storage allowance is configured. New uploads are paused until the school has a plan with storage. Existing files are still available.';
+
+    public const NOT_CONFIGURED = 'The storage allowance of this school\'s plan has not been configured yet. New uploads are paused until the platform sets it. Existing files are still available.';
+
+    /** Bytes the school may use, or null when no storage allowance is configured (new uploads are then refused). */
     public function quotaBytes(School $school): ?int
     {
         $this->guard($school);
         $subscription = SchoolSubscription::query()->forSchool($school)->with('plan')->first();
+        $base = $subscription?->baseStorageMb();
 
-        $base = $subscription?->storage_quota_override_mb ?? $subscription?->plan?->storage_quota_mb;
-
-        // No plan storage set: no limit. Storage add-ons raise a limit; they never create one (the Phase 6 entitlement
-        // figure for such a school is the add-on alone, which must not shrink an unlimited school when it buys storage).
+        // Not configured is never unlimited, and storage add-ons cannot make it configured: they add to a base.
         if ($subscription === null || $base === null) {
             return null;
         }
@@ -128,6 +132,19 @@ class SchoolStorageUsage
             : $base;
 
         return $mb * 1024 * 1024;
+    }
+
+    /** Why the school has no storage allowance (shown on refused uploads and the storage pages), or null when it has one. */
+    public function notConfiguredReason(School $school): ?string
+    {
+        $this->guard($school);
+        $subscription = SchoolSubscription::query()->forSchool($school)->with('plan')->first();
+
+        return match (true) {
+            $subscription === null => self::NO_SUBSCRIPTION,
+            $subscription->baseStorageMb() === null => self::NOT_CONFIGURED,
+            default => null,
+        };
     }
 
     public function usedBytes(School $school): int
@@ -147,7 +164,7 @@ class SchoolStorageUsage
         $used = $this->usedBytes($school);
         $byCategory = StoredFile::query()->forSchool($school)->current()->selectRaw('category, COUNT(*) as files, SUM(size_bytes) as bytes')
             ->groupBy('category')->get()->keyBy('category');
-        $subscription = SchoolSubscription::query()->forSchool($school)->first();
+        $subscription = SchoolSubscription::query()->forSchool($school)->with('plan')->first();
         $percent = $quota ? (int) min(100, floor($used * 100 / max(1, $quota))) : null;
 
         return [
@@ -155,9 +172,11 @@ class SchoolStorageUsage
             'usedBytes' => $used,
             'availableBytes' => $quota === null ? null : max(0, $quota - $used),
             'percent' => $percent,
-            'state' => $quota === null ? 'unlimited' : ($used >= $quota ? 'full' : ($percent >= (int) config('subscriptions.storage.warning_percent', 90) ? 'warning' : 'ok')),
+            'state' => $quota === null ? 'not_configured' : ($used >= $quota ? 'full' : ($percent >= (int) config('subscriptions.storage.warning_percent', 90) ? 'warning' : 'ok')),
+            'configured' => $quota !== null,
+            'notice' => $quota === null ? $this->notConfiguredReason($school) : null,
             'subscriptionActive' => $subscription !== null && $this->entitlements->grantsAccess($subscription),
-            'baseMb' => $subscription ? ($subscription->storage_quota_override_mb ?? $subscription->plan()->value('storage_quota_mb')) : null,
+            'baseMb' => $subscription?->baseStorageMb(),
             'addonMb' => $subscription ? (int) SubscriptionAddon::query()->forSchool($school)->where('school_subscription_id', $subscription->getKey())->active()
                 ->where('type', AddonType::Storage->value)->sum('units') : 0,
             'files' => (int) $byCategory->sum('files'),
@@ -171,8 +190,9 @@ class SchoolStorageUsage
     {
         $quota = $this->quotaBytes($school);
 
+        // Phase 13.1: no storage allowance configured = refuse (fail safe), never unlimited.
         if ($quota === null) {
-            return;
+            throw ValidationException::withMessages([$field => $this->notConfiguredReason($school) ?? self::NOT_CONFIGURED]);
         }
 
         $freed = $replaces !== null

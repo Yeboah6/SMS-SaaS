@@ -21,7 +21,9 @@ beforeEach(function () {
     inPlatform(fn () => app(PlanCatalogueService::class)->update(subscriptionAdmin(), planByCode('starter'), ['sms_allowance_per_term' => 500]));
     $this->school = $this->fixture['bright'];
     $this->term = $this->fixture['brightTerm'];
-    inPlatform(fn () => $this->term->forceFill(['status' => AcademicStatus::Active])->save());
+    // Phase 13.1: the running term's dates include the test dates (5 January to 6 April 2027). Under the default
+    // "term_end" policy an allowance ends with its term, and the factory's dates (2025) are long past.
+    inPlatform(fn () => $this->term->forceFill(['status' => AcademicStatus::Active, 'start_date' => '2027-01-04', 'end_date' => '2027-04-09'])->save());
     $this->travelTo(now()->setDate(2027, 1, 5)->setTime(9, 0));
 });
 
@@ -70,11 +72,17 @@ it('allocates again for a new academic term', function () {
 
     inPlatform(function () {
         $this->term->forceFill(['status' => AcademicStatus::Closed])->save();
-        AcademicTerm::factory()->for($this->fixture['brightYear'])->active()->create(['term_number' => 2, 'name' => 'Term 2', 'start_date' => '2026-01-05', 'end_date' => '2026-04-01']);
+        AcademicTerm::factory()->for($this->fixture['brightYear'])->active()->create(['term_number' => 2, 'name' => 'Term 2', 'start_date' => '2027-04-26', 'end_date' => '2027-07-23']);
     });
     app(SmsAllowanceService::class)->allocateDue();
 
-    expect(app(SmsWalletService::class)->balance($this->school))->toBe(1000);
+    // Both terms' allowances were given. Phase 13.1: under the default "term_end" policy the unused allowance of the
+    // closed term expired first (before: carried over, balance 1000), so the balance is the new term's allowance.
+    $breakdown = inPlatform(fn () => app(SmsWalletService::class)->breakdown($this->school));
+    expect(app(SmsWalletService::class)->balance($this->school))->toBe(500)
+        ->and($breakdown['included'])->toBe(1000)
+        ->and($breakdown['expired'])->toBe(500)
+        ->and($breakdown['ledgerTotal'])->toBe(500);
 });
 
 it('does not allocate when the plan allowance is unset or the subscription grants no access', function () {

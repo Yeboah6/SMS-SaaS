@@ -8,7 +8,7 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Switch } from '@/components/ui/switch';
 
-export default function PlatformSettings({ values, logoUrl, platform, timezones }) {
+export default function PlatformSettings({ values, logoUrl, hosts, timezones }) {
     const form = useForm({
         general_platform_name: String(values.general_platform_name ?? ''),
         general_platform_description: String(values.general_platform_description ?? ''),
@@ -214,19 +214,19 @@ export default function PlatformSettings({ values, logoUrl, platform, timezones 
                         <div className="mt-3 space-y-2">
                             <div className="flex justify-between">
                                 <span className="text-muted-foreground">Central domain</span>
-                                <span>{platform.domain}</span>
+                                <span>{hosts.domain}</span>
                             </div>
                             <div className="flex justify-between">
                                 <span className="text-muted-foreground">Admin host</span>
-                                <span>{platform.adminHost}</span>
+                                <span>{hosts.adminHost}</span>
                             </div>
                             <div className="flex justify-between">
                                 <span className="text-muted-foreground">School subdomains</span>
-                                <span>*.{platform.schoolSuffix}</span>
+                                <span>*.{hosts.schoolSuffix}</span>
                             </div>
                             <div className="flex justify-between gap-3">
                                 <span className="text-muted-foreground">Reserved names</span>
-                                <span className="text-right">{platform.reserved.join(', ')}</span>
+                                <span className="text-right">{hosts.reserved.join(', ')}</span>
                             </div>
                         </div>
                     </section>

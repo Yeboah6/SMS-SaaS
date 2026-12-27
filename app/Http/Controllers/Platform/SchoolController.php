@@ -161,7 +161,7 @@ class SchoolController extends Controller
                 'students' => ['available' => false, 'message' => 'Active student count arrives with student management.'],
                 // Phase 13: recorded storage and SMS figures, for users who may see them.
                 'storage' => $user->can('platform.subscriptions.view')
-                    ? ['available' => true] + array_intersect_key(app(SchoolStorageUsage::class)->summary($school), array_flip(['quotaBytes', 'usedBytes', 'percent', 'state', 'files']))
+                    ? ['available' => true] + array_intersect_key(app(SchoolStorageUsage::class)->summary($school), array_flip(['quotaBytes', 'usedBytes', 'percent', 'state', 'configured', 'files']))
                     : ['available' => false, 'message' => 'Storage figures are visible to users with subscription access.'],
                 'sms' => $user->can('platform.sms.view') ? $this->smsUsage($school) : ['available' => false, 'message' => 'SMS figures are visible to users with SMS access.'],
             ],

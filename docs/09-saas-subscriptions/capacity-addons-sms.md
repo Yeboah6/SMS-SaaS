@@ -20,7 +20,7 @@ Active students are counted through the `ActiveEnrolmentCounter` contract. Phase
 | Type | Recurring | Unit | Effect when paid |
 |---|---|---|---|
 | `student_capacity` | Yes | 50 students (fixed) | Adds capacity immediately |
-| `storage` | Yes | MB | Adds to the storage quota entitlement |
+| `storage` | Yes | MB | Adds to a configured plan storage allowance (Phase 13.1: refused while the plan's storage is not configured) |
 | `sms_topup` | No | SMS credits | Credits the SMS wallet |
 | `training` | No | — | Service; delivery tracked (pending → in progress → completed) |
 | `onboarding` | No | — | Service; delivery tracked |
@@ -39,8 +39,10 @@ Tables `sms_wallets` (one per school, cached balance) and `sms_wallet_transactio
 - Each plan has `sms_allowance_per_term` (Enterprise: per-school override). **Seeded values are unset**, so no allowance is allocated until the platform sets one.
 - Allocation is tied to the school's **academic term** (Phase 2 calendar), once per term: a generated column and unique index on `(school_id, allowance_term_id)` make a second allocation for the same term impossible, even under concurrency.
 - `subscriptions:allocate-sms` (daily) and subscription activation allocate for the school's current term when the subscription grants access. **Monthly renewals never allocate**: renewals don't call the allocator, and the term key prevents repeats.
-- Outcomes: `allocated`, `already_allocated`, `not_entitled`, `not_configured` (no allowance or no current term), `trial_excluded`.
+- Outcomes: `allocated`, `already_allocated`, `not_entitled`, `not_configured` (no allowance or no current term), `trial_excluded`, and (Phase 13.1, under the default `term_end` policy) `term_ended` for a term whose end date has passed.
 - Sending SMS arrived in Phase 13: texts are charged with `SmsWalletService::consume()` when handed to the provider
   (included credits first), failed texts get a `refund` entry, and the wallet tracks included and purchased credits
   apart. Phase 13 also added the allowance expiry and trial policy, audited platform adjustments and storage quotas.
+  Phase 13.1 (confirmed commercial policy): unused included credits expire when their term ends (default
+  `term_end`); purchased credits never expire.
   See [docs/16-sms-storage-and-addons](../16-sms-storage-and-addons/README.md).

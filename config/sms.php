@@ -36,9 +36,11 @@ return [
         // for accepted messages, so this is off: credits are returned only when the provider refuses a message or
         // cannot be reached.
         'refund_undelivered' => false,
-        // Unused included allowance: "carry_over" keeps it in the wallet (the Phase 6 behaviour); "term_end" expires
-        // what is left of a term's allowance once that term is no longer the school's active term.
-        'allowance_expiry' => 'carry_over',
+        // Unused included allowance. "term_end" (the confirmed commercial policy, Phase 13.1): what is left of a term's
+        // allowance expires when that term ends, i.e. once the school closes it or moves to the next term, or after
+        // its end date, whichever comes first. Purchased credits never expire. "carry_over" keeps unused included
+        // credits in the wallet (the Phase 6 behaviour), and remains available as a platform policy choice.
+        'allowance_expiry' => 'term_end',
         // Longest automatic message (alerts, reminders, confirmations), in segments; longer texts are shortened.
         'automatic_max_segments' => 2,
         // Bulk sends: longest message, and most recipients in one send.

@@ -12,6 +12,8 @@ use Illuminate\Database\Seeder;
  * The approved plan catalogue (Phase 6): four plans, their student capacities and feature allocation, and the
  * additional-capacity add-on. NO PRICES are created: they stay unset until the costing exercise is complete and are
  * then entered by a platform administrator. SMS allowances and storage quotas are also left unset for the same reason.
+ * Phase 13.1: unset storage is never unlimited: schools on a plan without storage cannot upload files until a platform
+ * administrator sets it (SchoolStorageUsage).
  *
  * Idempotent and non-destructive: existing plans and add-ons are never modified.
  */

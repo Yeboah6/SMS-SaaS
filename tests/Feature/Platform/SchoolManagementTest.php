@@ -36,7 +36,7 @@ it('lists schools with server-side pagination', function () {
 it('searches, filters and sorts schools', function () {
     inPlatform(function () {
         School::query()->update(['type' => 'private']);
-        School::factory()->suspended()->create(['name' => 'Zebra Academy', 'slug' => 'zebra', 'code' => 'ZEB-1']);
+        School::factory()->suspended()->create(['name' => 'Zebra Academy', 'slug' => 'zebra', 'code' => 'ZEB-1', 'type' => 'private']);
         School::factory()->create(['name' => 'Mango School', 'slug' => 'mango', 'type' => 'public', 'created_at' => now()->subYear()]);
     });
     $get = fn (string $query) => $this->actingAs($this->super)->get("{$this->host}/schools?{$query}");

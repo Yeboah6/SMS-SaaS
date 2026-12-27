@@ -19,7 +19,7 @@ export default function PlatformStorage({ schools, totals, filters, warningPerce
             <Head title="Storage" />
             <PageHeader
                 title="Storage"
-                description="Files registered per school. The quota is the plan's storage plus active storage add-ons."
+                description="Files registered per school. The quota is the plan's storage plus active storage add-ons. A school whose plan has no storage configured cannot upload files."
                 breadcrumbs={[{ title: 'Platform' }, { title: 'Storage' }]}
             />
             <div className="mb-5 grid gap-4 sm:grid-cols-2">
@@ -66,7 +66,11 @@ export default function PlatformStorage({ schools, totals, filters, warningPerce
                                             )}
                                         </td>
                                         <td className="text-right text-xs">
-                                            {s.quotaBytes === null ? 'Not limited' : formatBytes(s.quotaBytes)}
+                                            {s.configured ? (
+                                                formatBytes(s.quotaBytes)
+                                            ) : (
+                                                <span className="text-destructive">Not configured · uploads refused</span>
+                                            )}
                                             {s.addonMb > 0 && (
                                                 <p className="text-muted-foreground">incl. {formatBytes(s.addonMb * 1048576)} add-ons</p>
                                             )}

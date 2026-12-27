@@ -67,12 +67,12 @@ export default function SmsSettings({ settings, can }) {
                         label="Unused allowance at the end of a term"
                         value={form.data.allowance_expiry}
                         options={[
+                            { value: 'term_end', label: 'Expires when the term ends (default)' },
                             { value: 'carry_over', label: 'Carries over to the next term' },
-                            { value: 'term_end', label: 'Expires when the term ends' },
                         ]}
                         onChange={(v) => !readOnly && form.setData('allowance_expiry', v)}
                         error={form.errors.allowance_expiry}
-                        hint="Purchased credits never expire. Expiry is recorded in each school's ledger."
+                        hint="A term ends when the school closes it or moves to the next term, or after its end date. Purchased credits never expire. Expiry is recorded in each school's ledger."
                     />
                     <Toggle
                         id="allowance_during_trial"

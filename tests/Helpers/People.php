@@ -17,7 +17,8 @@ const ROYAL_SCHOOL = 'http://royalacademy.platform.test/school';
 
 /**
  * Two schools on 15 January 2027, each with a current 2026/2027 year. Bright Future has an active Starter
- * subscription whose capacity is set to $capacity; Royal Academy has none unless asked.
+ * subscription whose capacity is set to $capacity and its storage to 100 MB (Phase 13.1: uploads need a configured
+ * storage allowance, and plans are seeded without one); Royal Academy has none unless asked.
  *
  * @return array<string, mixed>
  */
@@ -31,6 +32,7 @@ function peopleSchools(int $capacity = 5, bool $royalSubscribed = false): array
     foreach (array_filter([$fixture['bright'], $royalSubscribed ? $fixture['royal'] : null]) as $school) {
         activeSubscription($school);
         setCapacity($school, $capacity);
+        setStorage($school, 100);
     }
 
     $fixture['brightYear'] = currentYear($fixture['bright']);
@@ -42,6 +44,12 @@ function peopleSchools(int $capacity = 5, bool $royalSubscribed = false): array
 function setCapacity(School $school, int $capacity): void
 {
     inPlatform(fn () => subscriptionOf($school)->forceFill(['student_capacity_override' => $capacity])->save());
+}
+
+/** Phase 13.1. The school's own (negotiated) storage allowance in MB; null leaves the plan's storage in force. */
+function setStorage(School $school, ?int $mb): void
+{
+    inPlatform(fn () => subscriptionOf($school)->forceFill(['storage_quota_override_mb' => $mb])->save());
 }
 
 function currentYear(School $school): AcademicYear

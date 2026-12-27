@@ -147,6 +147,8 @@ it('refuses new add-ons while the subscription is suspended and buys only for th
 it('adds capacity in blocks of 50 and storage only after payment, and a refund does not take them away', function () {
     $capacity = catalogueAddon('capacity-50', AddonType::StudentCapacity, 50, ['monthly' => '40.00']);
     $storage = catalogueAddon('storage-1gb', AddonType::Storage, 1024, ['monthly' => '15.00']);
+    // Phase 13.1: storage add-ons add to a configured plan storage allowance (plans are seeded without one).
+    configurePlanStorage('starter', 2048);
     $before = inPlatform(fn () => app(EntitlementService::class)->for($this->bright));
 
     requestAddon($this, $capacity, 2)->assertSessionHasNoErrors();
@@ -169,7 +171,7 @@ it('adds capacity in blocks of 50 and storage only after payment, and a refund d
     providerApi(['api.paystack.co/refund' => fn (ClientRequest $r) => Http::response(['status' => true, 'message' => 'Refund queued', 'data' => ['id' => 5511, 'status' => 'processed']])]);
     $this->actingAs(makePlatformUser(PlatformRole::BillingAdministrator))->post("http://admin.platform.test/platform/billing/payments/{$payment->public_id}/refunds", ['amount' => (string) $payment->amount, 'reason' => 'Bought by mistake'])->assertSessionHas('success');
     expect($storagePurchase->refresh()->status)->toBe(SubscriptionAddonStatus::Active)
-        ->and(inPlatform(fn () => app(EntitlementService::class)->for($this->bright))->storageQuotaMb())->toBe(1024);
+        ->and(inPlatform(fn () => app(EntitlementService::class)->for($this->bright))->storageQuotaMb())->toBe(2048 + 1024);
 });
 
 it('shows the school its own add-ons with payment and delivery state, and the platform every purchase', function () {

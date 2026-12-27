@@ -57,11 +57,15 @@ final class SchoolEntitlements
         return $this->baseStudentCapacity + $this->additionalStudentPlaces;
     }
 
-    /** Total storage quota in MB, or null when not configured. */
+    /**
+     * Total storage quota in MB (base + storage add-ons), or null when not configured. Phase 13.1: storage add-ons add
+     * to a configured base; on their own they no longer make a quota (before, an unconfigured plan plus an add-on
+     * counted as the add-on alone). Not configured is never unlimited (SchoolStorageUsage refuses uploads).
+     */
     public function storageQuotaMb(): ?int
     {
         if (! $this->grantsAccess || $this->baseStorageQuotaMb === null) {
-            return $this->grantsAccess && $this->additionalStorageMb > 0 ? $this->additionalStorageMb : null;
+            return null;
         }
 
         return $this->baseStorageQuotaMb + $this->additionalStorageMb;

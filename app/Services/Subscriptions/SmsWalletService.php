@@ -115,11 +115,13 @@ class SmsWalletService
         return $this->context->runAs($school, fn () => DB::transaction(function () use ($school, $allowance) {
             $reference = 'expiry:'.$allowance->getKey();
 
+            $wallet = $this->lockWallet($school);
+
+            // Checked under the wallet lock, so two overlapping runs cannot both expire the same allowance.
             if ($existing = SmsWalletTransaction::query()->forSchool($school)->where('reference', $reference)->first()) {
                 return $existing;
             }
 
-            $wallet = $this->lockWallet($school);
             $left = $this->allowanceLeft($school, $allowance, $wallet);
 
             if ($left <= 0) {

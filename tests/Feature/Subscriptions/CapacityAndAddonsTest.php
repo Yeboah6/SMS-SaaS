@@ -185,6 +185,9 @@ it('credits SMS top-ups to the wallet once, after payment, separately from the i
 it('activates storage and records training and onboarding for delivery', function () {
     activeSubscription($this->school);
     $storage = makeAddon('storage-5gb', AddonType::Storage, 5120, ['monthly' => '20.00']);
+    // Phase 13.1: storage add-ons add to a configured plan storage allowance; on an unconfigured plan they are refused
+    // (StorageQuotaTest). Plans are seeded without storage, so the platform sets it first.
+    configurePlanStorage('starter', 1024);
     $training = makeAddon('training-day', AddonType::Training, null, ['one_time' => '500.00']);
     $onboarding = makeAddon('onboarding', AddonType::Onboarding, null, ['one_time' => '800.00']);
 
@@ -193,7 +196,7 @@ it('activates storage and records training and onboarding for delivery', functio
     [$o, $a3] = buy($this->school, $this->manager, $onboarding, 1);
     collect([$a1, $a2, $a3])->each(fn ($a) => confirmPayment($a));
 
-    expect(inPlatform(fn () => app(EntitlementService::class)->for($this->school))->storageQuotaMb())->toBe(5120)
+    expect(inPlatform(fn () => app(EntitlementService::class)->for($this->school))->storageQuotaMb())->toBe(1024 + 5120)
         ->and($t->refresh()->fulfilment_status)->toBe(FulfilmentStatus::Pending)
         ->and($t->status)->toBe(SubscriptionAddonStatus::Active)
         ->and($t->quantity)->toBe(2);

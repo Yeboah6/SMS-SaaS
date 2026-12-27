@@ -380,8 +380,15 @@ export default function SchoolShow({ school, domains, details, activity, subscri
                                 </div>
                                 <div className="flex items-center justify-between">
                                     <span>Quota</span>
-                                    <b>{usage.storage.quotaBytes === null ? 'No limit' : formatBytes(usage.storage.quotaBytes)}</b>
+                                    <b className={usage.storage.configured ? '' : 'text-destructive'}>
+                                        {usage.storage.configured ? formatBytes(usage.storage.quotaBytes) : 'Not configured'}
+                                    </b>
                                 </div>
+                                {!usage.storage.configured && (
+                                    <p className="text-[11px] text-muted-foreground">
+                                        New uploads are refused until a storage allowance is configured. Existing files stay available.
+                                    </p>
+                                )}
                                 <div className="flex items-center justify-between">
                                     <span>Files</span>
                                     <b>{usage.storage.files}</b>

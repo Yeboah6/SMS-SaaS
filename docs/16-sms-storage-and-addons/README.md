@@ -41,25 +41,18 @@ permissions with teams and `AuditLogger`. No second wallet, payment engine, cata
 | [database.md](database.md) | The two additive migrations |
 | [testing.md](testing.md) | Test files, results, mocked versus real, what was not verified, limitations |
 
-## Decisions to review
+## Decision register (confirmed by the product owner, Phase 13.1)
 
-These were decided while building the phase and are open to change:
+The Phase 13 decisions were reviewed and confirmed. Two were changed in Phase 13.1; four were kept as built.
 
-1. **Unused included allowance** is carried over by default (`allowance_expiry = carry_over`, the Phase 6 behaviour).
-   The alternative policy `term_end` expires what is left of a term's allowance once the term is no longer active. The
-   platform chooses in Platform → SMS → Settings.
-2. **When credits are charged**: when the text is handed to the provider. Refused by the provider, or unreachable after
-   the provider's attempts: failed, credits returned. Accepted but later reported undelivered: **stays charged** unless
-   the platform switches on "return credits of undelivered texts" (most providers bill accepted messages).
-3. **Publishing an announcement no longer sends SMS.** Phase 12 let announcements choose the SMS channel (it was only
-   counted). Texts to many people now go through bulk SMS, which shows the recipients and cost before anyone confirms;
-   a published announcement has a "Send by SMS" button that prefills a bulk SMS.
-4. **Storage without a plan limit**: a plan with no storage quota means no limit. Buying a storage add-on raises a
-   configured limit; it does not create one (the Phase 6 entitlement figure for such a school is the add-on alone).
-5. **Credits kept while a subscription is inactive**: a school whose subscription does not grant access cannot send,
-   but its wallet balance is kept.
-6. **No prices were invented.** The SMS credit packs, storage, training and onboarding add-ons must be created and
-   priced by the platform in the add-on catalogue; the dev database has only the Phase 6 `student-capacity-50` add-on.
+| # | Decision | Status | Where |
+|---|---|---|---|
+| 1 | **Unused included SMS credits expire at the end of each academic term.** Default policy `allowance_expiry = term_end` (Phase 13 defaulted to `carry_over`). A term has ended once the school closes it or moves to the next term, or after its end date, whichever comes first. The daily job (`subscriptions:allocate-sms`, 01:30) expires what is left once, in the wallet ledger, before the next term's allowance is given; no allowance is given for a term that has already ended. Purchased credits never expire. Monthly renewals never reset or add to a term's allowance. `carry_over` remains a platform setting. | Changed in 13.1 | [wallet-and-allowance.md](wallet-and-allowance.md) |
+| 2 | **No unlimited storage.** Every plan has a configurable storage allowance; a plan with none configured (and no negotiated storage), or a school without a subscription, is *not configured*: new uploads are refused with an explanation, existing files stay available. Storage add-ons add to a configured allowance only and cannot be bought until it is set. No quantities were invented; seeded plans stay unconfigured. (Phase 13 treated a missing plan storage as no limit.) | Changed in 13.1 | [storage.md](storage.md) |
+| 3 | **SMS is charged at provider hand-off.** Refused or unreachable: credits returned. Accepted but later undelivered: stays charged unless the platform switches on "return credits of undelivered texts". | Kept | [sending-and-delivery.md](sending-and-delivery.md) |
+| 4 | **Publishing an announcement does not send SMS.** The separate **Send by SMS** action prefills a bulk SMS with recipients and cost shown before confirmation. | Kept | [sending-and-delivery.md](sending-and-delivery.md) |
+| 5 | **Inactive subscriptions keep their purchased SMS credits** but cannot send SMS or buy add-ons until reactivated. | Kept | [wallet-and-allowance.md](wallet-and-allowance.md), [addons.md](addons.md) |
+| 6 | **All prices stay configurable and unset** until the costing exercise. No prices are seeded, invented or activated; SMS packs, storage, training and onboarding add-ons are created and priced by the platform. | Kept | [addons.md](addons.md) |
 
 ## What changed in earlier phases' behaviour
 
@@ -71,3 +64,8 @@ These were decided while building the phase and are open to change:
   trials and expiry.
 - Phase 9–11 upload services store files through `SchoolStorageUsage` (same paths and disks as before).
 - Phase 5 platform dashboard and school page show recorded SMS and storage figures instead of "pending" placeholders.
+- Phase 13.1: Phase 6 `SchoolEntitlements::storageQuotaMb()` is null (not configured) when the plan has no storage,
+  also with storage add-ons (before: the add-on alone); Phase 6 `AddonPurchaseService::request` refuses storage add-ons
+  while the plan's storage is not configured; uploads in the Phase 9–11 services are refused while storage is not
+  configured. The Phase 6 rule that a plan in use cannot have its allowances lowered or removed also keeps a configured
+  storage allowance from being removed again.

@@ -116,7 +116,7 @@ const variants = {
     ok: 'success',
     warning: 'warning',
     full: 'danger',
-    unlimited: 'default',
+    // Phase 13.1: storage has no "unlimited" state any more; unconfigured storage uses not_configured (above).
 };
 
 /** Coloured pill for any lifecycle or priority value. */

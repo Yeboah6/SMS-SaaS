@@ -19,6 +19,28 @@ use App\Support\Money;
 use Carbon\CarbonImmutable;
 use Database\Seeders\SubscriptionCatalogueSeeder;
 
+/**
+ * Phase 13.1. Sets a plan's storage allowance the way a platform administrator would (test amounts only: plans are
+ * seeded without storage, and a school whose plan has no storage configured cannot upload files).
+ */
+function configurePlanStorage(string $code, ?int $mb): void
+{
+    inPlatform(fn () => app(PlanCatalogueService::class)->update(subscriptionAdmin(), planByCode($code), ['storage_quota_mb' => $mb]));
+}
+
+/**
+ * Phase 13.1. Gives a school without a subscription what an upload needs: an active Starter subscription whose plan has
+ * $mb of storage configured.
+ */
+function storageAllowance(School $school, int $mb = 100): SchoolSubscription
+{
+    seedPlans();
+    pricePlan('starter', '300.00');
+    configurePlanStorage('starter', $mb);
+
+    return activeSubscription($school);
+}
+
 /** Seeds the approved catalogue (no prices) and returns the plans by code. */
 function seedPlans(): array
 {

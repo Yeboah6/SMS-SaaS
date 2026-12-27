@@ -39,9 +39,10 @@ class StorageController extends Controller
             'schools' => PaginatedProps::from($schools, function (School $s) use ($usage, $subscriptions, $addons, $entitlements) {
                 $subscription = $subscriptions[$s->id] ?? null;
                 $active = $subscription !== null && $entitlements->grantsAccess($subscription);
-                $base = $subscription ? ($subscription->storage_quota_override_mb ?? $subscription->plan?->storage_quota_mb) : null;
+                $base = $subscription?->baseStorageMb();
                 $addonMb = $active ? (int) ($addons[$s->id] ?? 0) : 0;
-                // Same rule as SchoolStorageUsage::quotaBytes: no subscription or no plan quota = no limit.
+                // Same rule as SchoolStorageUsage::quotaBytes (Phase 13.1): no subscription or no storage configured for
+                // the plan = not configured (uploads refused), never unlimited; add-ons only add to a configured base.
                 $quotaMb = $base === null ? null : $base + $addonMb;
                 $bytes = (int) ($usage[$s->id]->bytes ?? 0);
 
@@ -54,6 +55,7 @@ class StorageController extends Controller
                     'usedBytes' => $bytes,
                     'baseMb' => $base,
                     'addonMb' => $addonMb,
+                    'configured' => $quotaMb !== null,
                     'quotaBytes' => $quotaMb === null ? null : $quotaMb * 1024 * 1024,
                     'percent' => $quotaMb ? (int) min(100, floor($bytes * 100 / max(1, $quotaMb * 1024 * 1024))) : null,
                 ];

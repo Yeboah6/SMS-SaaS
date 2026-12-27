@@ -22,8 +22,11 @@ use Illuminate\Support\Facades\Log;
  * does not touch it. The database refuses a second allowance row for the same school and term.
  *
  * Phase 13: whether trials receive it is part of the platform SMS policy (SmsSettings), and so is what happens to an
- * unused allowance: kept ("carry_over", the Phase 6 behaviour) or expired once its term is no longer the school's
- * active term ("term_end"), which expireDue() does before new allowances are allocated.
+ * unused allowance. Phase 13.1: the default is "term_end" (confirmed commercial policy): what is left of a term's
+ * allowance expires when the term ends, which expireDue() does before new allowances are allocated. A term has ended
+ * once it is no longer the school's active term (closed, or replaced by the next term) or its end date has passed,
+ * whichever comes first. "carry_over" (the Phase 6 behaviour) keeps unused included credits; the platform can still
+ * choose it. Purchased credits never expire under either policy.
  */
 class SmsAllowanceService
 {
@@ -37,7 +40,7 @@ class SmsAllowanceService
     ) {}
 
     /**
-     * @return string allocated | already_allocated | not_entitled | not_configured | trial_excluded
+     * @return string allocated | already_allocated | not_entitled | not_configured | trial_excluded | term_ended
      */
     public function allocate(School $school, AcademicTerm $term, ?User $actor = null): string
     {
@@ -59,6 +62,11 @@ class SmsAllowanceService
 
         if ($credits === null || $credits <= 0) {
             return 'not_configured';
+        }
+
+        // Under "term_end" an allowance for a term that has already ended would expire on the next run; none is given.
+        if ($this->settings->allowanceExpires() && $term->end_date !== null && $term->end_date->lt(today())) {
+            return 'term_ended';
         }
 
         if ($this->allocated($school, $term)) {
@@ -89,21 +97,25 @@ class SmsAllowanceService
     }
 
     /**
-     * Phase 13 ("term_end" policy). Expires what is left of every allowance whose term is no longer active. Each
-     * allowance expires once (the expiry entry's reference). Returns the number of allowances that had credits left.
+     * Phase 13 ("term_end" policy, the default since Phase 13.1). Expires what is left of every allowance whose term has
+     * ended: no longer the school's active term, or past its end date (the day after its last day). Each allowance
+     * expires once (the expiry entry's reference, written under the wallet lock). Only included credits are removed.
+     * Returns the number of allowances that had credits left.
      */
     public function expireDue(): int
     {
         $count = 0;
+        $today = today()->toDateString();
 
-        $this->context->runAsPlatform(function () use (&$count): void {
+        $this->context->runAsPlatform(function () use (&$count, $today): void {
             SmsWalletTransaction::query()->withoutSchoolScope()
                 ->where('type', SmsTransactionType::Allowance->value)
                 ->whereNotNull('academic_term_id')
                 ->whereNotExists(fn ($q) => $q->from('sms_wallet_transactions as e')->whereColumn('e.school_id', 'sms_wallet_transactions.school_id')
                     ->whereRaw("e.reference = CONCAT('expiry:', sms_wallet_transactions.id)"))
                 ->whereExists(fn ($q) => $q->from('academic_terms as t')->whereColumn('t.id', 'sms_wallet_transactions.academic_term_id')
-                    ->where('t.status', '!=', AcademicStatus::Active->value))
+                    ->whereColumn('t.school_id', 'sms_wallet_transactions.school_id')
+                    ->where(fn ($ended) => $ended->where('t.status', '!=', AcademicStatus::Active->value)->orWhere('t.end_date', '<', $today)))
                 ->orderBy('id')
                 ->each(function (SmsWalletTransaction $allowance) use (&$count): void {
                     $school = School::query()->find($allowance->school_id);

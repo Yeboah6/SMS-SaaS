@@ -3,7 +3,7 @@
 | Item | State in Phase 6 | Where it goes |
 |---|---|---|
 | Plan and add-on prices | **Intentionally unset**; entered by an administrator after costing | Operations |
-| SMS allowance and storage quota per plan | Unset; set per plan when decided | Operations |
+| SMS allowance and storage quota per plan | Unset; set per plan when decided (until storage is set, schools on the plan cannot upload files: Phase 13.1) | Operations |
 | Collecting payments, checkout, webhooks, receipts, invoices, refunds | **Done in Phase 7** (hosted checkout, verification, webhooks, invoices, receipts, refunds). Not yet verified against the provider sandboxes. | Phase 7, see docs/10-payment-and-billing |
 | Revenue, MRR/ARR, failed payments on the dashboard | Phase 7 shows payments collected this month, failed payments and reviews; MRR/ARR reporting is still not built | Later |
 | Active student counts | **Done in Phase 9**: `ActiveStudentCounter` counts real enrolments and admissions are capacity-checked | Phase 9, see docs/12-core-school-administration/capacity.md |

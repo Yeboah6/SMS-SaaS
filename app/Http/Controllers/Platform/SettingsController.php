@@ -22,7 +22,9 @@ class SettingsController extends Controller
         return Inertia::render('platform/settings/index', [
             'values' => collect($values)->mapWithKeys(fn ($v, $k) => [str_replace('.', '_', $k) => $v])->except('general_logo_path')->all(),
             'logoUrl' => $this->settings->logoUrl(),
-            'platform' => [
+            // Not named "platform": that is the shared prop with the platform's name and logo (HandleInertiaRequests),
+            // and a page prop of the same name would replace it for the layout.
+            'hosts' => [
                 'domain' => config('tenancy.platform_domain'),
                 'adminHost' => config('tenancy.admin_host'),
                 'schoolSuffix' => config('tenancy.school_domain_suffix'),

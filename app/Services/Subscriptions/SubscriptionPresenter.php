@@ -2,6 +2,7 @@
 
 namespace App\Services\Subscriptions;
 
+use App\Enums\Subscriptions\AddonType;
 use App\Enums\Subscriptions\BillingFrequency;
 use App\Enums\Subscriptions\Feature;
 use App\Models\Platform\School;
@@ -202,6 +203,8 @@ class SubscriptionPresenter
     public function purchasableAddons(SchoolSubscription $subscription): array
     {
         return Addon::query()->active()->whereHas('plans', fn ($q) => $q->whereKey($subscription->subscription_plan_id))
+            // Phase 13.1: storage add-ons are offered only once the plan's storage allowance is configured.
+            ->when($subscription->baseStorageMb() === null, fn ($q) => $q->where('type', '!=', AddonType::Storage->value))
             ->orderBy('sort_order')->get()->map(fn (Addon $a) => $this->addon($a))->all();
     }
 

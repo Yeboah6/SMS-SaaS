@@ -11,7 +11,7 @@ offered on, active/inactive and, new in Phase 13, an optional **most per request
 | Type | Unit | Billing | What payment does |
 |---|---|---|---|
 | `student_capacity` | 50 places (always blocks of 50) | recurring, prorated | adds places to the capacity (`CapacityService`) |
-| `storage` | MB | recurring, prorated | adds to the storage quota while the subscription grants access |
+| `storage` | MB | recurring, prorated | adds to a configured plan storage allowance while the subscription grants access; not offered and refused while the plan's storage is not configured (Phase 13.1) |
 | `sms_credits` | credits | one-time | adds purchased credits to the SMS wallet (once); the purchase then ends (`expired`) |
 | `training`, `onboarding` | — | one-time | records a service to deliver: fulfilment `pending` → `in_progress` → `completed` |
 
@@ -25,9 +25,9 @@ Schools buy from **Administration → Add-ons**, **SMS** (credit packs) or **Sto
 6 rule). The school is always the school of the address; a school id sent by the browser is ignored.
 
 1. `AddonPurchaseService::request` (subscription row locked) checks the add-on is active and offered on the plan,
-   configured, within `max_per_purchase`, and that **no earlier request for the same add-on is still awaiting
-   payment**; it prices it (prorated for recurring add-ons) and creates the purchase (`pending_payment`), a Phase 7
-   billing action and its invoice. Audited `subscription.addon_requested`.
+   configured, for storage that the plan's storage allowance is configured (Phase 13.1), within `max_per_purchase`,
+   and that **no earlier request for the same add-on is still awaiting payment**; it prices it (prorated for recurring
+   add-ons) and creates the purchase (`pending_payment`), a Phase 7 billing action and its invoice. Audited `subscription.addon_requested`.
 2. The school pays the invoice through the Phase 7 checkout. Only a payment verified with the provider reaches
    `PaymentOutcomeHandler`, which activates the purchase once per billing action (a repeated webhook or verification
    changes nothing). A browser returning from checkout activates nothing.

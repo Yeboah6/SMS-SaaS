@@ -54,8 +54,8 @@ permission was widened.
 | 3 | … another school's storage usage | school scope; service guard | `StorageQuotaTest` |
 | 4 | No purchases for another school | school from the address, not the request | `AddonRequestsTest`, `WalletAndAllowanceTest` |
 | 5 | A school cannot alter its wallet | no school write route; `adjust` needs `platform.sms.manage` | `WalletAndAllowanceTest` |
-| 6 | A school cannot grant itself allowances | allocation by the scheduler only; no route | `WalletAndAllowanceTest` |
-| 7 | No bypassing storage quotas | every upload service goes through `SchoolStorageUsage::store` | `StorageQuotaTest` |
+| 6 | A school cannot grant itself allowances | allocation by the scheduler only; no route; unused included credits expire at term end (Phase 13.1 default) | `WalletAndAllowanceTest`, `SmsAllowanceTest` |
+| 7 | No bypassing storage quotas | every upload service goes through `SchoolStorageUsage::store`; storage that is not configured refuses uploads, never unlimited (Phase 13.1) | `StorageQuotaTest` |
 | 8 | No access to provider credentials | encrypted, write-only, masked; platform-only pages | `SmsProvidersTest`, `SmsSecurityTest` |
 | 9 | No access to another school's provider references | reports matched per provider; references never shown to other schools | `DeliveryReportsTest` |
 | 10 | Duplicate webhooks credit nothing twice | event dedupe key; refunds referenced once | `DeliveryReportsTest` |

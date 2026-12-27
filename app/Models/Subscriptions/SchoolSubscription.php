@@ -113,4 +113,22 @@ class SchoolSubscription extends Model
     {
         return $this->trial_started_at !== null;
     }
+
+    /**
+     * Phase 13.1. The storage allowance in MB before add-ons: the school's negotiated storage, otherwise its plan's
+     * (a trial uses the plan it was started on). Null when none is configured, which never means unlimited: uploads are
+     * refused until the platform sets one (SchoolStorageUsage).
+     */
+    public function baseStorageMb(): ?int
+    {
+        if ($this->storage_quota_override_mb !== null) {
+            return $this->storage_quota_override_mb;
+        }
+
+        $planStorage = $this->relationLoaded('plan')
+            ? $this->plan?->storage_quota_mb
+            : SubscriptionPlan::query()->whereKey($this->subscription_plan_id)->value('storage_quota_mb');
+
+        return $planStorage === null ? null : (int) $planStorage;
+    }
 }

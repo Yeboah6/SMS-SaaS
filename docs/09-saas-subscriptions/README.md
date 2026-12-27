@@ -2,7 +2,7 @@
 
 How schools subscribe to the platform: plans, entitlements, billing frequencies, the trial, the subscription lifecycle, plan changes, student capacity, add-ons, the SMS wallet, scheduled processing and the boundary Phase 7 (payments) plugs into.
 
-> **Prices are intentionally unset.** The costing exercise is not complete, so no plan or add-on price is seeded, hard-coded or shown as an example anywhere in the application or its data. A platform administrator enters prices under **Plans and pricing** when they are approved. Until a plan has a price for a billing frequency, the system refuses to create a paid subscription, renewal or upgrade at that frequency; schools can still start their free trial. SMS allowances and storage quotas per plan are also left unset for the same reason.
+> **Prices are intentionally unset.** The costing exercise is not complete, so no plan or add-on price is seeded, hard-coded or shown as an example anywhere in the application or its data. A platform administrator enters prices under **Plans and pricing** when they are approved. Until a plan has a price for a billing frequency, the system refuses to create a paid subscription, renewal or upgrade at that frequency; schools can still start their free trial. SMS allowances and storage quotas per plan are also left unset for the same reason. Unset storage never means unlimited (Phase 13.1): schools on a plan without storage cannot upload files until it is set.
 
 > **Payments arrived in Phase 7** ([docs/10-payment-and-billing](../10-payment-and-billing/README.md)): schools pay invoices through Paystack or Flutterwave hosted checkout, and verified payments reach the engine through `PaymentOutcomeReceiver` as described below.
 >

@@ -87,7 +87,9 @@ export function EntitlementsPanel({ entitlements }) {
                         {entitlements.smsAllowancePerTerm === null ? 'Not set' : entitlements.smsAllowancePerTerm.toLocaleString('en-GB')}
                     </Row>
                     <Row label="Storage">
-                        {entitlements.storageQuotaMb === null ? 'Not set' : `${entitlements.storageQuotaMb.toLocaleString('en-GB')} MB`}
+                        {entitlements.storageQuotaMb === null
+                            ? 'Not configured (uploads refused)'
+                            : `${entitlements.storageQuotaMb.toLocaleString('en-GB')} MB`}
                     </Row>
                     <ul className="mt-3 flex flex-wrap gap-1.5">
                         {entitlements.features.map((feature) => (
@@ -342,6 +344,9 @@ export function PlanCard({ plan, current = false, children }) {
             {plan.description && <p className="mt-1 text-[11px] text-muted-foreground">{plan.description}</p>}
             <p className="mt-3 text-xs font-medium">{capacityLabel(plan.customCapacity ? null : plan.baseStudentCapacity)}</p>
             <p className="text-[11px] text-muted-foreground">Unlimited staff accounts</p>
+            <p className={`text-[11px] ${plan.storageQuotaMb === null ? 'text-destructive' : 'text-muted-foreground'}`}>
+                {plan.storageQuotaMb === null ? 'Storage not configured' : `${plan.storageQuotaMb.toLocaleString('en-GB')} MB storage`}
+            </p>
             <div className="mt-3 space-y-1 text-[11px]">
                 {['monthly', 'termly', 'annual'].map((frequency) => (
                     <div key={frequency} className="flex justify-between gap-2">

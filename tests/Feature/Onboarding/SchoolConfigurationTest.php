@@ -81,6 +81,8 @@ describe('school profile and branding', function () {
 
     it('stores a validated logo under the school\'s own folder and replaces the old one', function () {
         Storage::fake('public');
+        // Phase 13.1: an upload needs a configured storage allowance (a plan with storage set).
+        storageAllowance($this->bright);
         $this->actingAs($this->manager);
 
         $this->post($this->url.'/branding/logo', ['logo' => UploadedFile::fake()->create('logo.pdf', 10, 'application/pdf')])->assertSessionHasErrors('logo');

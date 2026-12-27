@@ -45,13 +45,19 @@ export default function SchoolAddons({ subscription, available, purchases, entit
             <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
                 <StatCard
                     label="Student capacity"
-                    value={entitlements.studentCapacity === null ? 'Not limited' : entitlements.studentCapacity.toLocaleString('en-GB')}
+                    value={entitlements.studentCapacity === null ? 'Not set' : entitlements.studentCapacity.toLocaleString('en-GB')}
                     hint={entitlements.additionalStudentPlaces ? `${entitlements.additionalStudentPlaces} from add-ons` : undefined}
                 />
                 <StatCard
                     label="Storage"
-                    value={storage.quotaBytes === null ? 'Not limited' : formatBytes(storage.quotaBytes)}
-                    hint={storage.addonMb ? `${formatBytes(storage.addonMb * 1048576)} from add-ons` : undefined}
+                    value={storage.configured ? formatBytes(storage.quotaBytes) : 'Not configured'}
+                    hint={
+                        !storage.configured
+                            ? 'New uploads are refused until it is set'
+                            : storage.addonMb
+                              ? `${formatBytes(storage.addonMb * 1048576)} from add-ons`
+                              : undefined
+                    }
                 />
                 <StatCard label="Storage used" value={formatBytes(storage.usedBytes)} />
                 <StatCard label="Plan" value={subscription?.plan ?? '—'} hint={subscription ? titleCase(subscription.status) : undefined} />

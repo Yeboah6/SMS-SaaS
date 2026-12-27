@@ -223,6 +223,9 @@ it('limits imports to permitted users and to the school\'s own records', functio
 
     $royal = $this->fixture['royal'];
     $royalManager = schoolManager($royal);
+    // Phase 13.1: storing Royal's import file needs a storage allowance (a subscription with storage set).
+    activeSubscription($royal);
+    setStorage($royal, 100);
     $royalImport = inSchool($royal, fn () => app(StudentImportService::class)->preview($royalManager, csvUpload("first_name,last_name,gender\nAma,Owusu,female"), []));
     $this->actingAs($this->manager)->get("{$this->imports}/{$royalImport->public_id}")->assertNotFound();
     $this->post("{$this->imports}/{$royalImport->public_id}/confirm")->assertNotFound();
