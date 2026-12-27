@@ -6,6 +6,7 @@ use App\Enums\Finance\ExpenseStatus;
 use App\Enums\Finance\FeeInvoiceItemKind;
 use App\Enums\Finance\FeePaymentSource;
 use App\Enums\Finance\FeePaymentStatus;
+use App\Enums\Finance\FeeRefundStatus;
 use App\Enums\Finance\PaymentMethodType;
 use App\Models\Academic\AcademicTerm;
 use App\Models\Academic\AcademicYear;
@@ -40,6 +41,11 @@ class FinanceReports
         'expenses' => ['Expenses', 'Approved expenses by date and category.'],
         'discounts' => ['Discounts and scholarships', 'Reductions applied to invoices.'],
         'income-expenditure' => ['Income and expenditure', 'Money collected against approved expenses for a period.'],
+        // Phase 14
+        'fee-categories' => ['Billing by fee category', 'Fees billed and reductions given for each fee category.'],
+        'collection-trend' => ['Collection trend', 'Net money received each week or month.'],
+        'payment-methods' => ['Payment methods', 'Payments received through each payment method.'],
+        'refunds' => ['Refunds', 'Refunds recorded: completed, awaiting the payment provider, or cancelled.'],
     ];
 
     public function __construct(private readonly FinanceSettings $settings) {}
@@ -61,6 +67,10 @@ class FinanceReports
             'expenses' => $this->expenses($filters),
             'discounts' => $this->discounts($filters),
             'income-expenditure' => $this->incomeExpenditure($filters),
+            'fee-categories' => $this->feeCategories($filters),
+            'collection-trend' => $this->collectionTrend($filters),
+            'payment-methods' => $this->paymentMethods($filters),
+            'refunds' => $this->refunds($filters),
         };
     }
 
@@ -461,6 +471,228 @@ class FinanceReports
             'summary' => [
                 ['label' => 'Refunds awaiting the provider (not deducted)', 'value' => (string) $this->refundsAwaitingProvider()],
                 ['label' => 'Stock purchases', 'value' => 'counted once, through their approved expenses'],
+            ],
+            'period' => ['from' => $from, 'to' => $to],
+        ];
+    }
+
+    /**
+     * Phase 14. Charges billed on invoices (not cancelled) by fee category, and the discounts and scholarships applied
+     * to them. Phase 14.1: how much of each category is collected or still owed.
+     *
+     * Payments are allocated to whole invoices, never to single fees (fee_payment_allocations), so a category's amount
+     * is known to be collected only when its invoice is paid in full, and outstanding only when nothing has been paid on
+     * the invoice. On an invoice paid in part the split between its categories is not recorded: that amount is shown in
+     * its own column and never estimated. The summary gives the exact totals collected and owed on all these invoices.
+     * Reversed payments and completed refunds are already reflected in each invoice's amount paid (refunds awaiting the
+     * provider are not, until confirmed, as everywhere in finance); cancelled invoices are left out.
+     *
+     * @param  array<string, mixed>  $filters
+     * @return array<string, mixed>
+     */
+    private function feeCategories(array $filters): array
+    {
+        $currency = $this->settings->currency();
+        $invoiceIds = $this->invoices($filters)->select('fee_invoices.id');
+        $state = "CASE WHEN fee_invoices.amount_paid >= fee_invoices.total THEN 'paid' WHEN fee_invoices.amount_paid <= 0 THEN 'unpaid' ELSE 'part' END";
+        $charges = FeeInvoiceItem::query()->whereIn('fee_invoice_items.fee_invoice_id', $invoiceIds)
+            ->whereIn('fee_invoice_items.kind', [FeeInvoiceItemKind::Fee->value, FeeInvoiceItemKind::Charge->value, FeeInvoiceItemKind::Item->value])
+            ->join('fee_invoices', 'fee_invoices.id', '=', 'fee_invoice_items.fee_invoice_id')
+            ->leftJoin('fee_categories', 'fee_categories.id', '=', 'fee_invoice_items.fee_category_id')
+            ->groupBy('fee_invoice_items.fee_category_id', 'fee_categories.name', 'fee_invoice_items.kind', 'state')
+            ->selectRaw("fee_invoice_items.fee_category_id as category_id, fee_categories.name as name, fee_invoice_items.kind as line_kind, {$state} as state, COUNT(DISTINCT fee_invoice_items.fee_invoice_id) as invoices, SUM(fee_invoice_items.amount) as billed")
+            ->toBase()->get();
+        $reductions = FeeInvoiceItem::query()->whereIn('fee_invoice_items.fee_invoice_id', $invoiceIds)
+            ->whereIn('fee_invoice_items.kind', [FeeInvoiceItemKind::Discount->value, FeeInvoiceItemKind::Scholarship->value])
+            ->join('fee_invoices', 'fee_invoices.id', '=', 'fee_invoice_items.fee_invoice_id')
+            ->leftJoin('fee_invoice_items as target', 'target.id', '=', 'fee_invoice_items.applies_to_item_id')
+            ->groupBy('target.fee_category_id', 'target.kind', 'fee_invoice_items.kind', 'state')
+            ->selectRaw("target.fee_category_id as category_id, target.kind as line_kind, fee_invoice_items.kind as reduction, {$state} as state, SUM(fee_invoice_items.amount) as amount")
+            ->toBase()->get();
+
+        $key = fn ($row) => $row->category_id ? 'c'.$row->category_id : ($row->line_kind ? 'k'.$row->line_kind : 'invoice');
+        $label = fn ($row) => $row->name ?? match ($row->line_kind) {
+            FeeInvoiceItemKind::Item->value => 'Items sold on invoices',
+            FeeInvoiceItemKind::Fee->value => 'Fees without a category',
+            default => 'Other charges',
+        };
+        $billed = fn (Collection $rows) => $rows->reduce(fn (Money $t, $r) => $t->plus($this->money((string) $r->billed, $currency)), Money::zero($currency));
+        $reduced = fn (Collection $rows) => Money::of($this->sumAbs($rows, $currency), $currency);
+        // Net billed of the lines on fully paid, unpaid and part-paid invoices.
+        $split = fn (Collection $lines, Collection $cuts) => collect(['paid', 'unpaid', 'part'])->mapWithKeys(fn (string $s) => [
+            $s => $billed($lines->where('state', $s))->minus($reduced($cuts->where('state', $s)))->amount(),
+        ]);
+        $row = function (string $category, ?int $invoices, Collection $lines, Collection $cuts) use ($billed, $reduced, $split): array {
+            $gross = $billed($lines);
+            $discounts = $reduced($cuts->where('reduction', FeeInvoiceItemKind::Discount->value));
+            $scholarships = $reduced($cuts->where('reduction', FeeInvoiceItemKind::Scholarship->value));
+            $parts = $split($lines, $cuts);
+
+            return [
+                'category' => $category, 'invoices' => $invoices, 'billed' => $gross->amount(), 'discounts' => $discounts->amount(),
+                'scholarships' => $scholarships->amount(), 'net' => $gross->minus($discounts)->minus($scholarships)->amount(),
+                'collected' => $parts['paid'], 'outstanding' => $parts['unpaid'], 'partPaid' => $parts['part'],
+            ];
+        };
+
+        $rows = $charges->groupBy($key)->map(fn (Collection $lines, string $k) => $row(
+            $label($lines->first()), (int) $lines->sum('invoices'), $lines, $reductions->filter(fn ($r) => $key($r) === $k),
+        ))->sortBy('category')->values();
+        $wholeInvoice = $reductions->filter(fn ($r) => $r->line_kind === null);
+
+        if ($wholeInvoice->isNotEmpty()) {
+            $rows->push($row('Reductions on the whole invoice', null, collect(), $wholeInvoice));
+        }
+
+        $paid = $this->invoices($filters)->toBase()->selectRaw('COALESCE(SUM(amount_paid), 0) as paid, '
+            .'COALESCE(SUM(CASE WHEN total > amount_paid THEN total - amount_paid ELSE 0 END), 0) as owed, '
+            .'COALESCE(SUM(amount_paid > 0 AND amount_paid < total), 0) as part_count, '
+            .'COALESCE(SUM(CASE WHEN amount_paid > 0 AND amount_paid < total THEN amount_paid ELSE 0 END), 0) as part_paid')->first();
+
+        return [
+            'columns' => [
+                $this->col('category', 'Fee category'), $this->col('invoices', 'Invoices', 'number'), $this->col('billed', 'Fees billed', 'money'),
+                $this->col('discounts', 'Discounts', 'money'), $this->col('scholarships', 'Scholarships', 'money'), $this->col('net', 'Net billed', 'money'),
+                $this->col('collected', 'Collected (invoices paid in full)', 'money'), $this->col('outstanding', 'Outstanding (invoices not paid)', 'money'),
+                $this->col('partPaid', 'On invoices paid in part', 'money'),
+            ],
+            'rows' => $rows->all(),
+            'totals' => ['category' => 'All categories', ...collect(['billed', 'discounts', 'scholarships', 'net', 'collected', 'outstanding', 'partPaid'])
+                ->mapWithKeys(fn (string $k) => [$k => $this->sumRows($rows, $k, $currency)])->all()],
+            'summary' => [
+                ['label' => 'Collected on these invoices', 'value' => (string) $this->money($paid->paid ?? 0, $currency)],
+                ['label' => 'Still owed on these invoices', 'value' => (string) $this->money($paid->owed ?? 0, $currency)],
+                ['label' => 'Invoices paid in part', 'value' => (string) (int) ($paid->part_count ?? 0)],
+                ['label' => 'Paid on invoices paid in part (not split by category)', 'value' => (string) $this->money($paid->part_paid ?? 0, $currency)],
+            ],
+            'notes' => [
+                'Payments are allocated to whole invoices, not to single fees. A category is counted as collected when its invoice is paid in full and as outstanding when nothing has been paid on it. On invoices paid in part the split between categories is not recorded, so that amount is shown on its own and not estimated; the summary gives the exact totals collected and owed.',
+                'Cancelled invoices are left out. Reversed payments and completed refunds are already taken off what each invoice has been paid; refunds still awaiting the payment provider are not, until confirmed.',
+            ],
+        ];
+    }
+
+    /**
+     * Phase 14. Net money received per week or month: payments not reversed, less refunds completed in the period
+     * (the same rule as collected()). Refunds awaiting the provider are not deducted.
+     *
+     * @param  array<string, mixed>  $filters
+     * @return array<string, mixed>
+     */
+    private function collectionTrend(array $filters): array
+    {
+        $currency = $this->settings->currency();
+        $group = ($filters['group'] ?? null) === 'week' ? 'week' : 'month';
+        [$from, $to] = $this->range($filters);
+        $to ??= CarbonImmutable::today()->toDateString();
+        $from ??= $group === 'week' ? CarbonImmutable::parse($to)->subWeeks(12)->startOfWeek()->toDateString() : CarbonImmutable::parse($to)->subMonths(11)->startOfMonth()->toDateString();
+        $key = fn (string $column) => $group === 'week'
+            ? "DATE_SUB({$column}, INTERVAL WEEKDAY({$column}) DAY)"
+            : "DATE_FORMAT({$column}, '%Y-%m')";
+
+        $payments = FeePayment::query()->whereIn('status', FeePaymentStatus::countedValues())->whereBetween('payment_date', [$from, $to])
+            ->selectRaw($key('payment_date').' as period, COUNT(*) as payments, SUM(amount) as amount')->groupBy('period')->toBase()->get()->keyBy('period');
+        $refunds = $this->completedRefunds($from, $to)->selectRaw($key('refunded_on').' as period, SUM(amount) as amount')->groupBy('period')->toBase()->get()->keyBy('period');
+
+        $rows = $payments->keys()->merge($refunds->keys())->unique()->sort()->values()->map(function ($period) use ($payments, $refunds, $group, $currency) {
+            $received = $this->money($payments[$period]->amount ?? '0', $currency);
+            $refunded = $this->money($refunds[$period]->amount ?? '0', $currency);
+
+            return [
+                'period' => $group === 'week' ? 'Week of '.CarbonImmutable::parse($period)->format('j M Y') : CarbonImmutable::createFromFormat('Y-m', $period)->format('M Y'),
+                'payments' => (int) ($payments[$period]->payments ?? 0), 'received' => $received->amount(), 'refunds' => $refunded->amount(),
+                'net' => $received->minus($refunded)->amount(),
+            ];
+        });
+
+        return [
+            'columns' => [$this->col('period', $group === 'week' ? 'Week' : 'Month'), $this->col('payments', 'Payments', 'number'),
+                $this->col('received', 'Received', 'money'), $this->col('refunds', 'Refunds completed', 'money'), $this->col('net', 'Net received', 'money')],
+            'rows' => $rows->all(),
+            'totals' => ['period' => 'Total', 'payments' => $rows->sum('payments'), 'received' => $this->sumRows($rows, 'received', $currency),
+                'refunds' => $this->sumRows($rows, 'refunds', $currency), 'net' => $this->sumRows($rows, 'net', $currency)],
+            'summary' => [['label' => 'Refunds awaiting the provider (not deducted)', 'value' => (string) $this->refundsAwaitingProvider()]],
+            'period' => ['from' => $from, 'to' => $to],
+            'chart' => ['type' => 'bar', 'x' => 'period', 'money' => true, 'series' => [['key' => 'net', 'label' => 'Net received']]],
+        ];
+    }
+
+    /**
+     * Phase 14. Payments of the period (not reversed) by the school's payment methods, with refunds completed on them.
+     *
+     * @param  array<string, mixed>  $filters
+     * @return array<string, mixed>
+     */
+    private function paymentMethods(array $filters): array
+    {
+        $currency = $this->settings->currency();
+        [$from, $to] = $this->range($filters);
+        $payments = FeePayment::query()->whereIn('fee_payments.status', FeePaymentStatus::countedValues())
+            ->when($from, fn ($q) => $q->where('fee_payments.payment_date', '>=', $from))->when($to, fn ($q) => $q->where('fee_payments.payment_date', '<=', $to))
+            ->join('school_payment_methods', 'school_payment_methods.id', '=', 'fee_payments.school_payment_method_id')
+            ->groupBy('fee_payments.school_payment_method_id', 'school_payment_methods.name', 'fee_payments.method_type')
+            ->selectRaw('school_payment_methods.name as name, fee_payments.method_type as type, COUNT(*) as payments, SUM(fee_payments.amount) as amount, SUM(fee_payments.refunded_amount) as refunded')
+            ->toBase()->get();
+        $total = $payments->reduce(fn (Money $t, $r) => $t->plus($this->money((string) $r->amount, $currency)), Money::zero($currency));
+
+        $rows = $payments->map(function ($r) use ($currency, $total) {
+            $received = $this->money((string) $r->amount, $currency);
+            $refunded = $this->money((string) $r->refunded, $currency);
+
+            return [
+                'method' => $r->name, 'type' => PaymentMethodType::tryFrom((string) $r->type)?->label(), 'payments' => (int) $r->payments,
+                'received' => $received->amount(), 'refunded' => $refunded->amount(), 'net' => $received->minus($refunded)->amount(),
+                'share' => $this->rate($received->amount(), $total->amount()),
+            ];
+        })->sortByDesc(fn ($r) => (float) $r['received'])->values();
+
+        return [
+            'columns' => [$this->col('method', 'Payment method'), $this->col('type', 'Type'), $this->col('payments', 'Payments', 'number'),
+                $this->col('received', 'Received', 'money'), $this->col('refunded', 'Refunded (completed)', 'money'), $this->col('net', 'Net', 'money'), $this->col('share', 'Share of received', 'percent')],
+            'rows' => $rows->all(),
+            'totals' => ['method' => 'All methods', 'payments' => $rows->sum('payments'), 'received' => $total->amount(),
+                'refunded' => $this->sumRows($rows, 'refunded', $currency), 'net' => $this->sumRows($rows, 'net', $currency)],
+            'period' => ['from' => $from, 'to' => $to],
+            'chart' => ['type' => 'bar', 'x' => 'method', 'money' => true, 'series' => [['key' => 'received', 'label' => 'Received']]],
+            'notes' => ['Reversed payments are left out. Refunded is what was paid back on these payments and confirmed; refunds awaiting the provider are not included.'],
+        ];
+    }
+
+    /**
+     * Phase 14. Refunds recorded in the period (by the date they were recorded), each with its status. Only completed
+     * refunds reduce collections; those awaiting the provider and cancelled ones never do.
+     *
+     * @param  array<string, mixed>  $filters
+     * @return array<string, mixed>
+     */
+    private function refunds(array $filters): array
+    {
+        $currency = $this->settings->currency();
+        [$from, $to] = $this->range($filters);
+        $refunds = FeeRefund::query()
+            ->when($from, fn ($q) => $q->where('created_at', '>=', $from.' 00:00:00'))->when($to, fn ($q) => $q->where('created_at', '<=', $to.' 23:59:59'))
+            ->when($filters['status'] ?? null, fn ($q, $s) => $q->where('status', $s))
+            ->with(['payment:id,public_id,receipt_number,student_id,status', 'payment.student:id,first_name,middle_name,last_name,admission_number', 'method:id,name'])
+            ->orderByDesc('created_at')->orderByDesc('id')->get();
+        $by = fn (FeeRefundStatus $s) => $this->sum($refunds->filter(fn (FeeRefund $r) => $r->status === $s), 'amount', $currency);
+
+        return [
+            'columns' => [
+                $this->col('recorded', 'Recorded', 'date'), $this->col('reference', 'Refund'), $this->col('receipt', 'Payment'), $this->col('student', 'Student'),
+                $this->col('method', 'Refunded through'), $this->col('channel', 'Channel'), $this->col('amount', 'Amount', 'money'),
+                $this->col('status', 'Status', 'status'), $this->col('refundedOn', 'Refunded on', 'date'),
+            ],
+            'rows' => $refunds->map(fn (FeeRefund $r) => [
+                'recorded' => $r->created_at?->toDateString(), 'reference' => $r->reference, 'receipt' => $r->payment?->receipt_number,
+                'link' => $r->payment ? "/school/finance/payments/{$r->payment->public_id}" : null, 'student' => $this->studentLabel($r->payment?->student),
+                'method' => $r->method?->name, 'channel' => $r->channel?->label(), 'amount' => (string) $r->amount, 'status' => $r->status?->label(),
+                'refundedOn' => $r->refunded_on?->toDateString(),
+            ])->all(),
+            'totals' => ['reference' => $refunds->count().' refunds', 'amount' => $this->sum($refunds, 'amount', $currency)],
+            'summary' => [
+                ['label' => 'Completed (deducted from collections)', 'value' => (string) Money::of($by(FeeRefundStatus::Completed), $currency)],
+                ['label' => 'Awaiting the provider (not deducted)', 'value' => (string) Money::of($by(FeeRefundStatus::AwaitingProvider), $currency)],
+                ['label' => 'Cancelled', 'value' => (string) Money::of($by(FeeRefundStatus::Cancelled), $currency)],
             ],
             'period' => ['from' => $from, 'to' => $to],
         ];

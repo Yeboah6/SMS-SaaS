@@ -42,6 +42,12 @@ class SpreadsheetReader
         $delimiter = substr_count($first, ';') > substr_count($first, ',') ? ';' : ',';
         rewind($handle);
 
+        // Phase 14.1: skip a UTF-8 byte-order mark before parsing, so a quoted first cell ("Name, with comma" or any
+        // text with a space, as Excel and PHP write it) is read without its quotes.
+        if (fread($handle, 3) !== "\xEF\xBB\xBF") {
+            rewind($handle);
+        }
+
         $rows = [];
 
         while (($row = fgetcsv($handle, null, $delimiter, '"', '')) !== false) {

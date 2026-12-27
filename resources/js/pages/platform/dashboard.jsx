@@ -41,7 +41,8 @@ export default function PlatformDashboard({
     subscriptions,
     payments,
     sms,
-    pending,
+    revenue,
+    students,
 }) {
     const user = usePage().props.auth.user;
     const notifications = usePage().props.platformNotifications;
@@ -259,7 +260,52 @@ export default function PlatformDashboard({
             </div>
 
             <div className="section-gap grid gap-4 md:grid-cols-2 xl:grid-cols-4">
-                <PendingPanel title="Revenue overview" message={pending.revenue.message} phase={pending.revenue.phase} />
+                {revenue ? (
+                    <section className="panel">
+                        <div className="flex items-center justify-between">
+                            <h2 className="panel-title">Recurring revenue</h2>
+                            {can('platform.analytics.view') && (
+                                <Button asChild variant="ghost" size="sm" className="text-primary">
+                                    <Link href="/platform/analytics/revenue-mrr">Details</Link>
+                                </Button>
+                            )}
+                        </div>
+                        <div className="mt-3 space-y-3 text-xs">
+                            {revenue.currencies.length ? (
+                                revenue.currencies.map((c) => (
+                                    <div key={c.currency} className="space-y-3">
+                                        <div className="flex items-center justify-between">
+                                            <span>MRR</span>
+                                            <b>{formatMoney(c.mrr, c.currency)}</b>
+                                        </div>
+                                        <div className="flex items-center justify-between">
+                                            <span>ARR (MRR × 12)</span>
+                                            <b>{formatMoney(c.arr, c.currency)}</b>
+                                        </div>
+                                    </div>
+                                ))
+                            ) : (
+                                <p className="text-muted-foreground">No paid subscriptions are running yet.</p>
+                            )}
+                            <div className="flex items-center justify-between">
+                                <span>Paid subscriptions counted</span>
+                                <b>{revenue.counted}</b>
+                            </div>
+                            {revenue.unpriced > 0 && (
+                                <p className="text-muted-foreground">
+                                    {revenue.unpriced} running subscription{revenue.unpriced === 1 ? ' has' : 's have'} no agreed price and{' '}
+                                    {revenue.unpriced === 1 ? 'is' : 'are'} left out.
+                                </p>
+                            )}
+                        </div>
+                    </section>
+                ) : (
+                    <PendingPanel
+                        title="Recurring revenue"
+                        message="Revenue figures are visible to users with billing access."
+                        phase="Billing"
+                    />
+                )}
                 {payments ? (
                     <section className="panel">
                         <div className="flex items-center justify-between">
@@ -290,7 +336,20 @@ export default function PlatformDashboard({
                 ) : (
                     <PendingPanel title="Payments" message="Payment figures are visible to users with billing access." phase="Billing" />
                 )}
-                <PendingPanel title="Active students" message={pending.students.message} phase={pending.students.phase} />
+                <section className="panel">
+                    <div className="flex items-center justify-between">
+                        <h2 className="panel-title">Active students</h2>
+                        {can('platform.analytics.view') && (
+                            <Button asChild variant="ghost" size="sm" className="text-primary">
+                                <Link href="/platform/analytics/usage-schools">Usage</Link>
+                            </Button>
+                        )}
+                    </div>
+                    <p className="mt-3 text-2xl font-semibold">{students.active.toLocaleString()}</p>
+                    <p className="mt-1 text-xs text-muted-foreground">
+                        Students with an active enrolment, across {students.schools} school{students.schools === 1 ? '' : 's'}.
+                    </p>
+                </section>
                 {sms ? (
                     <section className="panel">
                         <div className="flex items-center justify-between">

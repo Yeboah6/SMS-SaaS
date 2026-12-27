@@ -114,5 +114,8 @@ it('can roll back every migration and run them all again', function () {
         ->and(Schema::hasTable('sms_delivery_events'))->toBeTrue()
         ->and(Schema::hasTable('stored_files'))->toBeTrue()
         ->and(Schema::hasColumn('sms_wallets', 'included_balance'))->toBeTrue()
-        ->and(Schema::hasColumn('addons', 'max_per_purchase'))->toBeTrue();
+        ->and(Schema::hasColumn('addons', 'max_per_purchase'))->toBeTrue()
+        // Phase 14.
+        ->and(Schema::hasColumn('school_audit_logs', 'user_agent'))->toBeTrue()
+        ->and(Schema::hasColumn('platform_audit_logs', 'user_agent'))->toBeTrue();
 });

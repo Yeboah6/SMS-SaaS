@@ -11,7 +11,8 @@ use Illuminate\Database\Eloquent\Model;
 
 /**
  * Records identity and authorization events. Inside a school context the entry goes to that school's audit log,
- * otherwise to the platform audit log. Secrets (passwords, tokens, hashes) are never stored.
+ * otherwise to the platform audit log. Secrets (passwords, tokens, hashes) are never stored. Since Phase 14 the
+ * entry also keeps the request's user agent (truncated), next to the IP address; both are empty for console runs.
  */
 class AuditLogger
 {
@@ -32,6 +33,7 @@ class AuditLogger
             'auditable_id' => $target?->getKey(),
             'metadata' => $this->sanitise($metadata) ?: null,
             'ip_address' => request()->ip(),
+            'user_agent' => $this->userAgent(),
         ];
 
         if ($this->context->hasSchool()) {
@@ -41,6 +43,13 @@ class AuditLogger
         }
 
         (new PlatformAuditLog)->forceFill($attributes + ['school_id' => $school?->getKey()])->save();
+    }
+
+    private function userAgent(): ?string
+    {
+        $agent = app()->runningInConsole() && ! app()->runningUnitTests() ? null : request()->userAgent();
+
+        return $agent === null || $agent === '' ? null : mb_substr($agent, 0, 255);
     }
 
     /**

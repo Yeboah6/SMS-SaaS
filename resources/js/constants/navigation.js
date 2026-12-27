@@ -32,6 +32,7 @@ import {
     Megaphone,
     Package,
     Percent,
+    PieChart,
     Receipt,
     ReceiptText,
     School,
@@ -55,7 +56,10 @@ import { routes } from './routes';
 export const platformNavigation = [
     {
         title: 'Overview',
-        items: [{ title: 'Dashboard', href: routes.platform, icon: LayoutDashboard, permission: 'platform.dashboard.view' }],
+        items: [
+            { title: 'Dashboard', href: routes.platform, icon: LayoutDashboard, permission: 'platform.dashboard.view' },
+            { title: 'Analytics', href: `${routes.platform}/analytics`, icon: PieChart, permission: 'platform.analytics.view' },
+        ],
     },
     {
         title: 'Platform management',
@@ -105,7 +109,12 @@ export const platformNavigation = [
 ];
 
 export const schoolNavigation = [
-    { items: [{ title: 'Dashboard', href: routes.school, icon: LayoutDashboard }] },
+    {
+        items: [
+            { title: 'Dashboard', href: routes.school, icon: LayoutDashboard },
+            { title: 'Reports and analytics', href: `${routes.school}/reports`, icon: PieChart, permission: 'reports.view' },
+        ],
+    },
     {
         title: 'People',
         items: [
@@ -225,6 +234,7 @@ export const schoolNavigation = [
             { title: 'Billing', href: `${routes.school}/billing`, icon: Wallet, permission: 'subscription.view' },
             { title: 'Add-ons', href: `${routes.school}/addons`, icon: PlusSquare, permission: 'subscription.view' },
             { title: 'Storage', href: `${routes.school}/storage`, icon: HardDrive, permission: 'storage.view' },
+            { title: 'Activity log', href: `${routes.school}/audit`, icon: History, permission: 'audit.view' },
             { title: 'Settings', href: `${routes.school}/settings`, icon: Settings, permission: 'school.settings.manage' },
             { title: 'My account', href: `${routes.school}/account`, icon: UserCircle },
         ],

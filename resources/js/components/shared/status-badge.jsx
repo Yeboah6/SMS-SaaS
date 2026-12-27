@@ -119,6 +119,18 @@ const variants = {
     // Phase 13.1: storage has no "unlimited" state any more; unconfigured storage uses not_configured (above).
 };
 
+/** The badge colour of a status value, also when the server sent it in words ("Past due"). */
+export function statusVariant(value) {
+    return (
+        variants[
+            String(value)
+                .trim()
+                .toLowerCase()
+                .replace(/[\s-]+/g, '_')
+        ] ?? 'default'
+    );
+}
+
 /** Coloured pill for any lifecycle or priority value. */
 export function StatusBadge({ value }) {
     return (

@@ -1,66 +1,20 @@
-import { Head, Link } from '@inertiajs/react';
-import { Printer } from 'lucide-react';
+import { Head } from '@inertiajs/react';
 
 import { PeriodFilter } from '@/components/finance/period-filter';
-import { Money } from '@/components/finance/shared';
-import { EmptyState } from '@/components/shared/empty-state';
+import { FilterErrors, ReportActions, ReportBody } from '@/components/reports/report-view';
 import { FilterSelect } from '@/components/shared/filter-select';
 import { PageHeader } from '@/components/shared/page-header';
-import { StatusBadge } from '@/components/shared/status-badge';
 import { Button } from '@/components/ui/button';
 import { useFilters } from '@/hooks/use-filters';
-import { formatDate } from '@/utils/format';
 
-const RIGHT = ['money', 'number'];
+// The collection trend is monthly unless weeks are chosen.
+const GROUPS = [{ value: 'week', label: 'By week' }];
 
-function Cell({ column, row, currency, first }) {
-    // `first` marks the column that carries the row's link.
-    const value = row[column.key];
-    let content;
-
-    if (value === null || value === undefined || value === '') {
-        content = column.type === 'money' ? '' : '—';
-    } else if (column.type === 'money') {
-        content = <Money value={String(value)} currency={currency} />;
-    } else if (column.type === 'date') {
-        content = formatDate(value);
-    } else if (column.type === 'datetime') {
-        content = formatDate(value, true);
-    } else if (column.type === 'status') {
-        content = <StatusBadge value={value} />;
-    } else {
-        content = value;
-    }
-
-    if (first && row.link) {
-        return (
-            <Link href={row.link} className="font-medium hover:text-primary">
-                {content}
-            </Link>
-        );
-    }
-
-    return row.strong ? <strong>{content}</strong> : content;
-}
-
-function periodLabel(period) {
-    if (!period) {
-        return null;
-    }
-
-    if (period.year) {
-        return period.year;
-    }
-
-    if (period.from || period.to) {
-        return `${period.from ? formatDate(period.from) : 'Start'} – ${period.to ? formatDate(period.to) : 'today'}`;
-    }
-
-    return null;
-}
-
-/** One finance or inventory report: filters the report understands, a table and totals. */
-export default function Report({ report, result, filters, controls, options, base, section, currency }) {
+/**
+ * One finance or inventory report: filters the report understands, summary, chart, table and totals, and (Phase 14)
+ * print and export with the same filters.
+ */
+export default function Report({ report, result, filters, controls, options, base, section, currency, exportFormats = [], exportBase }) {
     const f = useFilters(`${base}/${report.key}`, filters);
     const home =
         section === 'Finance'
@@ -69,10 +23,6 @@ export default function Report({ report, result, filters, controls, options, bas
     const has = (name) => controls.includes(name);
     const period = ['year', 'term', 'from', 'to'].filter(has);
     const yearOptions = (options.years ?? []).map((y) => ({ value: y.value, label: y.label }));
-    const label = periodLabel(result.period);
-    const totals = result.totals ?? null;
-    // A row's link goes on its identifying column: the first plain-text one (invoice, receipt, item, student…).
-    const linkColumn = result.columns.findIndex((column) => (column.type ?? 'text') === 'text');
 
     return (
         <>
@@ -81,11 +31,7 @@ export default function Report({ report, result, filters, controls, options, bas
                 title={report.title}
                 description={report.description}
                 breadcrumbs={[home, { title: 'Reports', href: base }, { title: report.title }]}
-                actions={
-                    <Button variant="outline" onClick={() => window.print()}>
-                        <Printer className="size-4" /> Print
-                    </Button>
-                }
+                actions={<ReportActions formats={exportFormats} url={`${exportBase ?? base}/${report.key}/export`} values={f.values} />}
             />
             <section className="panel !p-0">
                 {controls.length > 0 && (
@@ -144,73 +90,16 @@ export default function Report({ report, result, filters, controls, options, bas
                                 onChange={f.set('status')}
                             />
                         )}
+                        {has('group') && (
+                            <FilterSelect label="By month" value={f.values.group} options={GROUPS} onChange={f.set('group')} />
+                        )}
                         <Button variant="ghost" size="sm" onClick={f.reset}>
                             Clear
                         </Button>
                     </div>
                 )}
-                {(label || (result.summary ?? []).length > 0) && (
-                    <div className="flex flex-wrap gap-2 border-b px-4 py-3 text-xs">
-                        {label && <span className="rounded-full border px-3 py-1">Period: {label}</span>}
-                        {(result.summary ?? []).map((item) => (
-                            <span key={item.label} className="rounded-full border px-3 py-1">
-                                <span className="text-muted-foreground">{item.label}: </span>
-                                <span className="font-medium">{item.value ?? '—'}</span>
-                            </span>
-                        ))}
-                    </div>
-                )}
-                {result.rows.length === 0 ? (
-                    <EmptyState title="Nothing to report" description="No records match these filters." />
-                ) : (
-                    <div className="table-wrap">
-                        <table className="data-table">
-                            <thead>
-                                <tr>
-                                    {result.columns.map((column) => (
-                                        <th key={column.key} className={RIGHT.includes(column.type) ? 'text-right' : undefined}>
-                                            {column.label}
-                                        </th>
-                                    ))}
-                                </tr>
-                            </thead>
-                            <tbody>
-                                {result.rows.map((row, index) => (
-                                    <tr key={index}>
-                                        {result.columns.map((column, c) => (
-                                            <td
-                                                key={column.key}
-                                                className={RIGHT.includes(column.type) ? 'text-right tabular-nums' : undefined}
-                                            >
-                                                <Cell column={column} row={row} currency={currency} first={c === linkColumn} />
-                                            </td>
-                                        ))}
-                                    </tr>
-                                ))}
-                            </tbody>
-                            {totals && (
-                                <tfoot>
-                                    <tr>
-                                        {result.columns.map((column) => (
-                                            <td
-                                                key={column.key}
-                                                className={`font-semibold ${RIGHT.includes(column.type) ? 'text-right tabular-nums' : ''}`}
-                                            >
-                                                {totals[column.key] === undefined || totals[column.key] === null ? (
-                                                    ''
-                                                ) : column.type === 'money' ? (
-                                                    <Money value={String(totals[column.key])} currency={currency} />
-                                                ) : (
-                                                    totals[column.key]
-                                                )}
-                                            </td>
-                                        ))}
-                                    </tr>
-                                </tfoot>
-                            )}
-                        </table>
-                    </div>
-                )}
+                <FilterErrors />
+                <ReportBody result={result} currency={currency} />
             </section>
         </>
     );

@@ -132,6 +132,20 @@ enum Permission: string
     case SmsSend = 'sms.send';
     case StorageView = 'storage.view';
 
+    // School: reports, analytics and audit (Phase 14). reports.view opens the Reports and analytics workspace (and the
+    // Phase 10 academic reports page); each report category needs its own permission below, while finance and
+    // inventory reports keep finance.reports.view and inventory.reports.view. reports.export downloads (CSV, Excel,
+    // PDF) a report the user may already open. audit.view: the school's activity log, limited to the areas the user
+    // works in; audit.export downloads it.
+    case ReportsStudentsView = 'reports.students.view';
+    case ReportsAcademicsView = 'reports.academics.view';
+    case ReportsAttendanceView = 'reports.attendance.view';
+    case ReportsStaffView = 'reports.staff.view';
+    case ReportsCommunicationView = 'reports.communication.view';
+    case ReportsExport = 'reports.export';
+    case AuditView = 'audit.view';
+    case AuditExport = 'audit.export';
+
     // Platform
     case PlatformDashboardView = 'platform.dashboard.view';
     case PlatformSchoolsView = 'platform.schools.view';
@@ -161,6 +175,15 @@ enum Permission: string
     // policy, wallet adjustments and reconciliation actions. The add-on catalogue stays with platform.plans.manage.
     case PlatformSmsView = 'platform.sms.view';
     case PlatformSmsManage = 'platform.sms.manage';
+
+    // Platform: analytics and audit (Phase 14). analytics.view: platform-wide aggregates (schools, subscriptions,
+    // usage); revenue figures additionally need platform.billing.view. activity.export downloads the platform audit
+    // log (platform.activity.view opens it). Neither gives access to a school's own records.
+    case PlatformAnalyticsView = 'platform.analytics.view';
+    case PlatformActivityExport = 'platform.activity.export';
+    // Phase 14.1: downloading platform analytics (CSV, Excel, PDF). Viewing (platform.analytics.view) does not include
+    // it; the report's own view permissions (billing for revenue, SMS for SMS usage) are still required as well.
+    case PlatformAnalyticsExport = 'platform.analytics.export';
 
     /**
      * Baseline permissions every member may hold and hand out (they do not make a role "higher" than another).

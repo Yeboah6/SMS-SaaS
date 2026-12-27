@@ -22,9 +22,36 @@ class SimplePdf
 
     private float $y;
 
-    public function __construct(private readonly string $title)
+    private float $pageWidth = self::WIDTH;
+
+    private float $pageHeight = self::HEIGHT;
+
+    /** Phase 14: $landscape turns the A4 page sideways (for wide report tables); every existing document stays portrait. */
+    public function __construct(private readonly string $title, bool $landscape = false)
     {
+        if ($landscape) {
+            [$this->pageWidth, $this->pageHeight] = [self::HEIGHT, self::WIDTH];
+        }
+
         $this->newPage();
+    }
+
+    /** Width available between the margins, in points. */
+    public function contentWidth(): float
+    {
+        return $this->pageWidth - 2 * self::MARGIN;
+    }
+
+    /** Starts a new page when less than $needed points are left on this one; true when it did. */
+    public function breakIfNeeded(float $needed): bool
+    {
+        if ($this->y - $needed < self::MARGIN) {
+            $this->newPage();
+
+            return true;
+        }
+
+        return false;
     }
 
     public function text(string $text, float $size = 10, bool $bold = false, float $x = self::MARGIN, ?float $y = null): self
@@ -47,7 +74,7 @@ class SimplePdf
         $y = $this->y;
         $this->text($label, $size, $bold, self::MARGIN, $y);
         $width = $this->width($value, $size, $bold);
-        $this->text($value, $size, $bold, self::WIDTH - self::MARGIN - $width, $y);
+        $this->text($value, $size, $bold, $this->pageWidth - self::MARGIN - $width, $y);
         $this->y -= $size * 1.6;
 
         return $this;
@@ -67,10 +94,10 @@ class SimplePdf
         $y = $this->y;
 
         if ($fill !== null && preg_match('/^#[0-9A-Fa-f]{6}$/', $fill)) {
-            $this->current .= sprintf("%s rg %.2F %.2F %.2F %.2F re f 0 g\n", $this->rgb($fill), self::MARGIN - 4, $y - $size * 0.45, self::WIDTH - 2 * self::MARGIN + 8, $height);
+            $this->current .= sprintf("%s rg %.2F %.2F %.2F %.2F re f 0 g\n", $this->rgb($fill), self::MARGIN - 4, $y - $size * 0.45, $this->pageWidth - 2 * self::MARGIN + 8, $height);
         }
 
-        $right = self::WIDTH - self::MARGIN;
+        $right = $this->pageWidth - self::MARGIN;
 
         foreach (array_values($cells) as $i => $cell) {
             $x = self::MARGIN + ($columns[$i] ?? 0);
@@ -98,7 +125,7 @@ class SimplePdf
         }
 
         $this->ensureSpace($height + 6);
-        $this->current .= sprintf("%s rg %.2F %.2F %.2F %.2F re f 0 g\n", $this->rgb($color), self::MARGIN, $this->y, self::WIDTH - 2 * self::MARGIN, $height);
+        $this->current .= sprintf("%s rg %.2F %.2F %.2F %.2F re f 0 g\n", $this->rgb($color), self::MARGIN, $this->y, $this->pageWidth - 2 * self::MARGIN, $height);
         $this->y -= $height + 8;
 
         return $this;
@@ -108,7 +135,7 @@ class SimplePdf
     public function centered(string $text, float $size = 10, bool $bold = false): self
     {
         $this->ensureSpace($size * 1.5);
-        $x = max(self::MARGIN, (self::WIDTH - $this->width($text, $size, $bold)) / 2);
+        $x = max(self::MARGIN, ($this->pageWidth - $this->width($text, $size, $bold)) / 2);
 
         return $this->text($text, $size, $bold, $x);
     }
@@ -123,7 +150,7 @@ class SimplePdf
     public function rule(): self
     {
         $this->ensureSpace(12);
-        $this->current .= sprintf("0.7 G 0.5 w %.2F %.2F m %.2F %.2F l S 0 G\n", self::MARGIN, $this->y + 4, self::WIDTH - self::MARGIN, $this->y + 4);
+        $this->current .= sprintf("0.7 G 0.5 w %.2F %.2F m %.2F %.2F l S 0 G\n", self::MARGIN, $this->y + 4, $this->pageWidth - self::MARGIN, $this->y + 4);
         $this->y -= 10;
 
         return $this;
@@ -132,7 +159,7 @@ class SimplePdf
     /** Wraps long text to the page width. */
     public function paragraph(string $text, float $size = 10): self
     {
-        $max = self::WIDTH - 2 * self::MARGIN;
+        $max = $this->pageWidth - 2 * self::MARGIN;
         $line = '';
 
         foreach (preg_split('/\s+/', trim($text)) ?: [] as $word) {
@@ -168,7 +195,7 @@ class SimplePdf
             $pageId = $next++;
             $contentId = $next++;
             $kids[] = "{$pageId} 0 R";
-            $pageObjects[$pageId] = sprintf('<< /Type /Page /Parent 2 0 R /MediaBox [0 0 %.2F %.2F] /Resources << /Font << /F1 3 0 R /F2 4 0 R >> >> /Contents %d 0 R >>', self::WIDTH, self::HEIGHT, $contentId);
+            $pageObjects[$pageId] = sprintf('<< /Type /Page /Parent 2 0 R /MediaBox [0 0 %.2F %.2F] /Resources << /Font << /F1 3 0 R /F2 4 0 R >> >> /Contents %d 0 R >>', $this->pageWidth, $this->pageHeight, $contentId);
             $pageObjects[$contentId] = '<< /Length '.strlen($stream)." >>\nstream\n".$stream.'endstream';
         }
 
@@ -207,7 +234,7 @@ class SimplePdf
         }
 
         $this->current = '';
-        $this->y = self::HEIGHT - self::MARGIN;
+        $this->y = $this->pageHeight - self::MARGIN;
     }
 
     private function ensureSpace(float $needed): void

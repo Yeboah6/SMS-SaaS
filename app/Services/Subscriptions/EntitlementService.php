@@ -12,6 +12,7 @@ use App\Models\Subscriptions\SchoolSubscription;
 use App\Models\Subscriptions\SubscriptionAddon;
 use App\Services\Tenancy\SchoolContext;
 use Carbon\CarbonImmutable;
+use Illuminate\Database\Eloquent\Collection;
 
 /**
  * The entitlement engine. Answers "may this school do X?" from server-side data only. Inside a school request it only
@@ -42,11 +43,44 @@ class EntitlementService
     public function fromSubscription(SchoolSubscription $subscription): SchoolEntitlements
     {
         $subscription->loadMissing('plan.features');
-        $plan = $subscription->plan;
         $addons = SubscriptionAddon::query()->forSchool($subscription->school_id)
             ->where('school_subscription_id', $subscription->getKey())->active()
             ->whereIn('type', [AddonType::StudentCapacity->value, AddonType::Storage->value])
             ->selectRaw('type, sum(units) as total')->groupBy('type')->pluck('total', 'type');
+
+        return $this->build($subscription, $addons->all());
+    }
+
+    /**
+     * Phase 14, platform only: entitlements of many subscriptions (platform analytics) with one add-on query instead
+     * of one per school. Same rules as fromSubscription().
+     *
+     * @param  Collection<int, SchoolSubscription>  $subscriptions
+     * @return array<int, SchoolEntitlements> keyed by subscription id
+     */
+    public function fromSubscriptions(Collection $subscriptions): array
+    {
+        if (! $this->context->isPlatform()) {
+            throw new TenantViolationException('Only the platform can read several schools\' entitlements.');
+        }
+
+        $subscriptions->loadMissing('plan.features');
+        $sums = SubscriptionAddon::query()->whereIn('school_subscription_id', $subscriptions->modelKeys() ?: [0])->active()
+            ->whereIn('type', [AddonType::StudentCapacity->value, AddonType::Storage->value])
+            ->selectRaw('school_subscription_id, type, sum(units) as total')->groupBy('school_subscription_id', 'type')->get()
+            ->groupBy('school_subscription_id');
+
+        return $subscriptions->mapWithKeys(fn (SchoolSubscription $s) => [
+            $s->getKey() => $this->build($s, ($sums[$s->getKey()] ?? collect())->pluck('total', 'type')->all()),
+        ])->all();
+    }
+
+    /**
+     * @param  array<string, int|string>  $addons  units of active recurring add-ons by type
+     */
+    private function build(SchoolSubscription $subscription, array $addons): SchoolEntitlements
+    {
+        $plan = $subscription->plan;
 
         return new SchoolEntitlements(
             status: $subscription->status,

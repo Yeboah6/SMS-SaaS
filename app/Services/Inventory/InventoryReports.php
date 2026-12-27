@@ -6,16 +6,19 @@ use App\Enums\Inventory\PurchaseStatus;
 use App\Enums\Inventory\SaleStatus;
 use App\Enums\Inventory\StockMovementType;
 use App\Enums\People\RecordStatus;
+use App\Models\Inventory\InventoryCategory;
 use App\Models\Inventory\InventoryItem;
 use App\Models\Inventory\InventoryPurchase;
 use App\Models\Inventory\InventorySale;
 use App\Models\Inventory\InventorySaleItem;
 use App\Models\Inventory\StockMovement;
 use App\Services\Finance\FinanceSettings;
+use App\Services\Tenancy\SchoolContext;
 use Brick\Math\BigDecimal;
 use Brick\Math\RoundingMode;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\DB;
 
 /**
  * Inventory reports from the stock ledger, purchases and sales. Stock is valued at perpetual weighted average cost
@@ -34,9 +37,15 @@ class InventoryReports
         'item-sales' => ['Item sales summary', 'Quantity sold, sales value, cost and margin for each item.'],
         'student-purchases' => ['Student purchases', 'What each student has bought.'],
         'valuation' => ['Stock valuation', 'Stock value by category at weighted average cost.'],
+        // Phase 14
+        'out-of-stock' => ['Out of stock', 'Active items with nothing on hand, and when they ran out.'],
+        'category-performance' => ['Category performance', 'Purchases, sales, margin, write-offs and stock value for each category over a period.'],
     ];
 
-    public function __construct(private readonly FinanceSettings $settings) {}
+    public function __construct(
+        private readonly FinanceSettings $settings,
+        private readonly SchoolContext $context,
+    ) {}
 
     /**
      * @param  array<string, mixed>  $filters
@@ -54,6 +63,8 @@ class InventoryReports
             'item-sales' => $this->itemSales($filters),
             'student-purchases' => $this->studentPurchases($filters),
             'valuation' => $this->valuation(),
+            'out-of-stock' => $this->outOfStock($filters),
+            'category-performance' => $this->categoryPerformance($filters),
         };
     }
 
@@ -337,6 +348,108 @@ class InventoryReports
                 'value' => (string) $rows->reduce(fn (BigDecimal $t, array $r) => $t->plus($r['value']), BigDecimal::zero())->toScale(2),
             ],
             'summary' => [['label' => 'Costing method', 'value' => 'Perpetual weighted average cost: each receipt re-averages the unit cost; issues are costed at the average.']],
+        ];
+    }
+
+    /**
+     * Phase 14. Active items with no stock, with the date of the movement that took them to zero.
+     *
+     * @param  array<string, mixed>  $filters
+     * @return array<string, mixed>
+     */
+    private function outOfStock(array $filters): array
+    {
+        $items = InventoryItem::query()->where('status', RecordStatus::Active->value)->where('quantity_on_hand', 0)
+            ->when($filters['category'] ?? null, fn ($q, $id) => $q->where('inventory_category_id', $id))
+            ->with(['category:id,name', 'supplier:id,name'])
+            ->addSelect(['ran_out_at' => StockMovement::query()->select('occurred_at')->whereColumn('inventory_stock_movements.inventory_item_id', 'inventory_items.id')
+                ->where('quantity_after', 0)->orderByDesc('occurred_at')->orderByDesc('id')->limit(1)])
+            ->orderBy('name')->get();
+
+        return [
+            'columns' => [
+                $this->col('item', 'Item'), $this->col('sku', 'SKU'), $this->col('category', 'Category'), $this->col('since', 'Out of stock since', 'datetime'),
+                $this->col('reorder', 'Reorder level', 'number'), $this->col('supplier', 'Usual supplier'),
+            ],
+            'rows' => $items->map(fn (InventoryItem $i) => [
+                'item' => $i->name, 'link' => "/school/inventory/items/{$i->public_id}", 'sku' => $i->sku, 'category' => $i->category?->name,
+                'since' => $i->ran_out_at ? CarbonImmutable::parse($i->ran_out_at)->toIso8601String() : null, 'reorder' => (int) $i->reorder_level,
+                'supplier' => $i->supplier?->name,
+            ])->all(),
+            'totals' => ['item' => $items->count().' items'],
+            'summary' => [['label' => 'Items never stocked', 'value' => (string) $items->whereNull('ran_out_at')->count()]],
+        ];
+    }
+
+    /**
+     * Phase 14. Per category over a period: received purchases at cost, completed sales (value, cost of items sold at
+     * the average cost recorded on each sale line, margin), damaged and lost stock at cost, and today's stock value.
+     * Purchases are shown as stock bought; in the finance reports they count once, through their approved expense.
+     *
+     * @param  array<string, mixed>  $filters
+     * @return array<string, mixed>
+     */
+    private function categoryPerformance(array $filters): array
+    {
+        [$from, $to] = $this->period($filters, 365);
+        $school = $this->context->idOrFail();
+        $purchased = DB::table('inventory_purchase_items')
+            ->join('inventory_purchases', 'inventory_purchases.id', '=', 'inventory_purchase_items.inventory_purchase_id')
+            ->join('inventory_items', 'inventory_items.id', '=', 'inventory_purchase_items.inventory_item_id')
+            ->where('inventory_purchase_items.school_id', $school)->where('inventory_purchases.status', PurchaseStatus::Received->value)
+            ->whereBetween('inventory_purchases.purchase_date', [$from, $to])
+            ->groupBy('inventory_items.inventory_category_id')
+            ->selectRaw('inventory_items.inventory_category_id as category_id, SUM(inventory_purchase_items.quantity) as units, SUM(inventory_purchase_items.line_total) as cost')
+            ->get()->keyBy('category_id');
+        $sold = DB::table('inventory_sale_items')
+            ->join('inventory_sales', 'inventory_sales.id', '=', 'inventory_sale_items.inventory_sale_id')
+            ->join('inventory_items', 'inventory_items.id', '=', 'inventory_sale_items.inventory_item_id')
+            ->where('inventory_sale_items.school_id', $school)->where('inventory_sales.status', SaleStatus::Completed->value)
+            ->whereBetween('inventory_sales.sale_date', [$from, $to])
+            ->groupBy('inventory_items.inventory_category_id')
+            ->selectRaw('inventory_items.inventory_category_id as category_id, SUM(inventory_sale_items.quantity) as units, SUM(inventory_sale_items.line_total) as sales, SUM(inventory_sale_items.unit_cost * inventory_sale_items.quantity) as cost')
+            ->get()->keyBy('category_id');
+        $written = DB::table('inventory_stock_movements')
+            ->join('inventory_items', 'inventory_items.id', '=', 'inventory_stock_movements.inventory_item_id')
+            ->where('inventory_stock_movements.school_id', $school)
+            ->whereIn('inventory_stock_movements.type', [StockMovementType::Damaged->value, StockMovementType::Lost->value])
+            ->whereBetween('inventory_stock_movements.occurred_at', [$from.' 00:00:00', $to.' 23:59:59'])
+            ->groupBy('inventory_items.inventory_category_id')
+            ->selectRaw('inventory_items.inventory_category_id as category_id, -SUM(inventory_stock_movements.quantity) as units, -SUM(inventory_stock_movements.unit_cost * inventory_stock_movements.quantity) as cost')
+            ->get()->keyBy('category_id');
+        $items = InventoryItem::query()->get(['id', 'inventory_category_id', 'quantity_on_hand', 'average_cost'])->groupBy('inventory_category_id');
+        $categories = InventoryCategory::query()->orderBy('name')->get(['id', 'name']);
+        $dec = fn ($v) => BigDecimal::of(is_numeric($v) ? (string) $v : '0')->toScale(2, RoundingMode::HalfUp);
+
+        $rows = $categories->map(function ($c) use ($purchased, $sold, $written, $items, $dec) {
+            $sales = $dec($sold[$c->id]->sales ?? 0);
+            $cost = $dec($sold[$c->id]->cost ?? 0);
+            $value = ($items[$c->id] ?? collect())->reduce(fn (BigDecimal $t, InventoryItem $i) => $t->plus(self::value($i)), BigDecimal::zero());
+
+            return [
+                'category' => $c->name, 'bought' => (int) ($purchased[$c->id]->units ?? 0), 'purchaseCost' => (string) $dec($purchased[$c->id]->cost ?? 0),
+                'sold' => (int) ($sold[$c->id]->units ?? 0), 'sales' => (string) $sales, 'cost' => (string) $cost, 'margin' => (string) $sales->minus($cost),
+                'writtenOff' => (int) ($written[$c->id]->units ?? 0), 'writeOffCost' => (string) $dec($written[$c->id]->cost ?? 0), 'value' => (string) $value->toScale(2),
+            ];
+        })->filter(fn ($r) => $r['bought'] || $r['sold'] || $r['writtenOff'] || $r['value'] !== '0.00')->values();
+        $sum = fn (string $key) => (string) $rows->reduce(fn (BigDecimal $t, array $r) => $t->plus($r[$key]), BigDecimal::zero())->toScale(2);
+
+        return [
+            'columns' => [
+                $this->col('category', 'Category'), $this->col('bought', 'Units bought', 'number'), $this->col('purchaseCost', 'Purchases at cost', 'money'),
+                $this->col('sold', 'Units sold', 'number'), $this->col('sales', 'Sales value', 'money'), $this->col('cost', 'Cost of items sold', 'money'),
+                $this->col('margin', 'Margin', 'money'), $this->col('writtenOff', 'Units damaged or lost', 'number'), $this->col('writeOffCost', 'Write-offs at cost', 'money'),
+                $this->col('value', 'Stock value today', 'money'),
+            ],
+            'rows' => $rows->all(),
+            'totals' => [
+                'category' => 'All categories', 'bought' => $rows->sum('bought'), 'purchaseCost' => $sum('purchaseCost'), 'sold' => $rows->sum('sold'), 'sales' => $sum('sales'),
+                'cost' => $sum('cost'), 'margin' => $sum('margin'), 'writtenOff' => $rows->sum('writtenOff'), 'writeOffCost' => $sum('writeOffCost'), 'value' => $sum('value'),
+            ],
+            'summary' => [['label' => 'Sales value', 'value' => 'before sale-level discounts']],
+            'period' => ['from' => $from, 'to' => $to],
+            'chart' => ['type' => 'bar', 'x' => 'category', 'money' => true, 'series' => [['key' => 'sales', 'label' => 'Sales value'], ['key' => 'margin', 'label' => 'Margin']]],
+            'notes' => ['Purchases are stock bought. In the finance reports a purchase is counted once, through the approved expense it is linked to.'],
         ];
     }
 

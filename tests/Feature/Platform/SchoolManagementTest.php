@@ -232,12 +232,14 @@ it('shows the dashboard with real school counts and pending sections instead of 
     $this->actingAs($this->super)->get($this->host)->assertOk()->assertInertia(fn (Assert $page) => $page
         ->component('platform/dashboard')
         ->where('schools.total', 3)->where('schools.active', 2)->where('schools.suspended', 1)->where('schools.onboarding', 0)
-        ->where('pending.revenue.available', false)
+        // Phase 14: the revenue and student placeholders are replaced by real figures: no running subscription and no
+        // enrolled student here, so nothing is counted (unpriced subscriptions would be counted, never estimated).
+        ->missing('pending')->where('revenue', ['currencies' => [], 'counted' => 0, 'unpriced' => 0])
         // Payments are real since Phase 7: recorded payments only, none exist here.
         ->where('payments.collected', [])->where('payments.failed7d', 0)->where('payments.review', 0)
-        ->where('pending.students.available', false)
+        ->where('students.active', 0)->where('students.schools', 0)
         // Phase 13: SMS is implemented, so the dashboard shows recorded SMS figures (none here) instead of a pending
         // section; still no invented numbers.
         ->missing('pending.sms')->where('sms.messages30d', 0)->where('sms.credits30d', 0)->where('sms.walletCredits', 0)->where('sms.provider', false)
-        ->missing('revenue')->missing('mrr'));
+        ->missing('mrr'));
 });

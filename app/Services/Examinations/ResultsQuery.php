@@ -247,10 +247,13 @@ class ResultsQuery
     }
 
     /**
+     * Count, mean, highest, lowest, pass rate and grade counts of a group of results. Public since Phase 14, so the
+     * academic analytics use the same figures as the results pages.
+     *
      * @param  Collection<int, ExaminationResult>  $results
      * @return array<string, mixed>
      */
-    private function stats(Collection $results): array
+    public function stats(Collection $results): array
     {
         $scored = $results->whereNotNull('score');
         $graded = $results->whereNotNull('is_pass');

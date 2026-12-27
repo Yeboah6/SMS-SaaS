@@ -302,3 +302,38 @@ Full suite after 13.1: 806 tests, 805 passed, 1 failed (8,453 assertions). The f
 `Platform/SchoolManagementTest` that predates Phase 13 ("Zebra Academy" gets a random school type and is public 1 time
 in 4). That fixture was then fixed (Zebra Academy is `private`, assertions unchanged) and the file passes on its
 own (24 tests); the full suite was not run again. Details in the Phase 13 testing page.
+
+## Phase 14 reports, analytics and audit tests (Pest, `tests/Feature/Reports`, `tests/Feature/Audit`, `tests/Feature/Platform`)
+
+Three new test files (32 tests): `Reports/ReportWorkspaceTest` (15: directory and permissions per role, every report,
+cross-school filter ids, teacher scope through a custom role, attendance rates, grading and rankings, refunds awaiting
+the provider, SMS credits and unconfigured storage, no contact details, pagination, CSV/XLSX/PDF exports and their
+audit entries, constant query counts), `Audit/SchoolAuditTest` (7: own school only, gated categories, secrets and
+message contents left out, browser and sign-ins, immutability, filters, export) and
+`Platform/PlatformAnalyticsTest` (10: MRR and ARR, add-ons, collections less processed refunds, no school-fee
+tables, revenue permission, counts-only usage, dashboard, exports, activity-log export, constant query counts).
+`Feature/Reports` and `Feature/Audit` were added to the `RefreshDatabase` folders in `tests/Pest.php`. Two earlier
+tests were changed: `Platform/SchoolManagementTest` (the dashboard's revenue and student placeholders are now real
+figures) and `Schema/MigrationsTest` (checks the new `user_agent` columns after re-migrating). Details, results and
+what was not verified are in [docs/17-reports-analytics-audit/testing.md](../17-reports-analytics-audit/testing.md).
+No payment provider, SMS provider or browser was used. **The full suite was not run for Phase 14** (risk-based
+testing policy adopted 2026-12-27: the complete suite is kept for major architectural, authentication, authorization
+or tenancy changes, major cross-module integrations, Phase 15 and pre-production); the focused and regression runs
+and their exact counts (50 files, 467 tests, all passed, 5,655 assertions) are in the Phase 14 testing page.
+
+### Phase 14.1 (reporting, export and audit corrections)
+
+Four new test files (20 tests):
+- `Reports/ReportPermissionsTest` (6): school and platform role matrices, view without export, custom roles, teacher
+  scope, tenant-role isolation;
+- `Reports/ReportCalculationsTest` (3): exact figures for fee categories, out of stock and category performance;
+- `Reports/ExportIntegrityTest` (5): CSV, XLSX and PDF checked as files, isolation, authorization, the 5,000-row
+  limit;
+- `Audit/AuditProtectionTest` (6): bulk and single-entry writes refused, no write routes, a code scan for raw writes,
+  database links.
+
+They found one application bug, now fixed: `SpreadsheetReader` kept the quotes of a quoted first CSV cell after a
+byte-order mark. Final focused runs covered 29 files: **320 tests, 320 passed, 0 failed, 0 errors, 4,127
+assertions.** **The full suite was not run for Phase 14.1.** Details are in
+[docs/17-reports-analytics-audit/testing.md](../17-reports-analytics-audit/testing.md#phase-141-corrections).
+

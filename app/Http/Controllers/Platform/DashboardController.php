@@ -7,8 +7,10 @@ use App\Http\Controllers\Controller;
 use App\Models\Payments\Payment;
 use App\Models\Sms\SmsMessage;
 use App\Models\Subscriptions\SmsWallet;
+use App\Services\Platform\PlatformAnalytics;
 use App\Services\Platform\PlatformDashboardService;
 use App\Services\Sms\SmsProviderManager;
+use App\Services\Students\ActiveStudentCounter;
 use App\Support\Money;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -17,7 +19,7 @@ use Inertia\Response;
 
 class DashboardController extends Controller
 {
-    public function __invoke(Request $request, PlatformDashboardService $dashboard): Response
+    public function __invoke(Request $request, PlatformDashboardService $dashboard, PlatformAnalytics $analytics, ActiveStudentCounter $counter): Response
     {
         return Inertia::render('platform/dashboard', [
             ...$dashboard->data($request->user()),
@@ -26,12 +28,21 @@ class DashboardController extends Controller
             'payments' => $request->user()->can('platform.billing.view') ? $this->payments() : null,
             // Phase 13: SMS figures from the SMS tables, for users who may see SMS.
             'sms' => $request->user()->can('platform.sms.view') ? $this->sms() : null,
-            // Sections whose data does not exist yet. They are shown as "pending", never with estimated numbers.
-            'pending' => [
-                'revenue' => ['available' => false, 'phase' => 'Revenue reporting', 'message' => 'Recurring revenue (MRR/ARR) reporting is not built yet. Payments actually collected are listed under Billing and payments.'],
-                'students' => ['available' => false, 'phase' => 'Student management', 'message' => 'Active student enrolment counts appear once student enrolment exists.'],
-            ],
+            // Phase 14: recurring revenue (definition in PlatformAnalytics; unpriced subscriptions are counted, not
+            // estimated) for users who may see billing, and active students counted from enrolments.
+            'revenue' => $request->user()->can('platform.billing.view') ? $analytics->mrrSummary() : null,
+            'students' => $this->students($counter),
         ]);
+    }
+
+    /**
+     * @return array{active: int, schools: int}
+     */
+    private function students(ActiveStudentCounter $counter): array
+    {
+        $counts = array_filter($counter->activeCountsBySchool());
+
+        return ['active' => array_sum($counts), 'schools' => count($counts)];
     }
 
     /**

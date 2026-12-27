@@ -16,6 +16,7 @@ use App\Http\Controllers\School\AccessController;
 use App\Http\Controllers\School\AddonController;
 use App\Http\Controllers\School\Attendance\StaffAttendanceController;
 use App\Http\Controllers\School\Attendance\StudentAttendanceController;
+use App\Http\Controllers\School\AuditController;
 use App\Http\Controllers\School\BillingController;
 use App\Http\Controllers\School\Communication\AnnouncementController;
 use App\Http\Controllers\School\Communication\DeliveryController;
@@ -57,6 +58,7 @@ use App\Http\Controllers\School\People\StaffController;
 use App\Http\Controllers\School\People\StudentController;
 use App\Http\Controllers\School\People\StudentImportController;
 use App\Http\Controllers\School\People\StudentRecordController;
+use App\Http\Controllers\School\Reports\ReportController;
 use App\Http\Controllers\School\RoleController;
 use App\Http\Controllers\School\Settings\AcademicYearController;
 use App\Http\Controllers\School\Settings\GradingSystemController;
@@ -555,6 +557,7 @@ Route::prefix('finance')->name('finance.')->group(function () {
     Route::middleware('can:finance.reports.view')->group(function () {
         Route::get('/reports', [FinanceReportController::class, 'index'])->name('reports.index');
         Route::get('/reports/{report}', [FinanceReportController::class, 'show'])->name('reports.show');
+        Route::get('/reports/{report}/export', [FinanceReportController::class, 'export'])->middleware(['can:reports.export', 'throttle:20,1'])->name('reports.export');
     });
 
     Route::middleware('can:finance.manage')->prefix('settings')->name('settings.')->group(function () {
@@ -636,6 +639,7 @@ Route::prefix('inventory')->name('inventory.')->group(function () {
     Route::middleware('can:inventory.reports.view')->group(function () {
         Route::get('/reports', [InventoryReportController::class, 'index'])->name('reports.index');
         Route::get('/reports/{report}', [InventoryReportController::class, 'show'])->name('reports.show');
+        Route::get('/reports/{report}/export', [InventoryReportController::class, 'export'])->middleware(['can:reports.export', 'throttle:20,1'])->name('reports.export');
     });
 });
 
@@ -705,3 +709,18 @@ Route::middleware('can:sms.send')->prefix('sms/bulk')->name('sms.bulk.')->group(
     Route::get('/{batch}', [BulkSmsController::class, 'show'])->name('show');
 });
 Route::get('/storage', StorageController::class)->middleware('can:storage.view')->name('storage.index');
+
+/*
+| Phase 14: reports, analytics and audit. The workspace needs reports.view; every report also checks its own
+| permissions (ReportCatalogue) and filter ids against the current school; exporting needs reports.export as well.
+| The activity log needs audit.view, exporting it audit.export. Exports are throttled and recorded in the audit log.
+*/
+Route::middleware('can:reports.view')->prefix('reports')->name('reports.')->group(function () {
+    Route::get('/', [ReportController::class, 'index'])->name('index');
+    Route::get('/{report}', [ReportController::class, 'show'])->name('show');
+    Route::get('/{report}/export', [ReportController::class, 'export'])->middleware(['can:reports.export', 'throttle:20,1'])->name('export');
+});
+Route::middleware('can:audit.view')->prefix('audit')->name('audit.')->group(function () {
+    Route::get('/', [AuditController::class, 'index'])->name('index');
+    Route::get('/export', [AuditController::class, 'export'])->middleware(['can:audit.export', 'throttle:10,1'])->name('export');
+});

@@ -62,6 +62,10 @@ enum SchoolRole: string
                 $p::AnnouncementsManage, $p::AnnouncementsPublish, $p::CommunicationTemplatesManage, $p::CommunicationDeliveriesView,
                 // Phase 13: SMS (balance, delivery reports, bulk sends) and storage usage. Buying credits is not included.
                 $p::SmsView, $p::SmsSend, $p::StorageView,
+                // Phase 14: reports on the records it manages, and the activity log (finance and inventory entries stay
+                // hidden from it, like the finance and inventory reports, which it does not get).
+                $p::ReportsStudentsView, $p::ReportsAcademicsView, $p::ReportsAttendanceView, $p::ReportsStaffView,
+                $p::ReportsCommunicationView, $p::ReportsExport, $p::AuditView,
             ],
             self::AssistantHeadteacher => [
                 $p::SchoolDashboardView, $p::StudentsView, $p::StudentsUpdate, $p::StudentsChangeStatus, $p::StudentsManageNotes,
@@ -71,6 +75,8 @@ enum SchoolRole: string
                 $p::ReportCardsRemark, $p::TimetableView, $p::CalendarView,
                 // Phase 12: academic leadership writes and publishes announcements.
                 $p::AnnouncementsManage, $p::AnnouncementsPublish,
+                // Phase 14: student, academic, attendance and staff reports (no export).
+                $p::ReportsStudentsView, $p::ReportsAcademicsView, $p::ReportsAttendanceView, $p::ReportsStaffView,
             ],
             // Phase 11: the finance work of the school, except approving discounts, scholarship awards and expenses,
             // which stays with the Proprietor and Headteacher (someone other than the person who asked for them).
@@ -82,6 +88,8 @@ enum SchoolRole: string
                 $p::FinancePaymentsReverse, $p::FinancePaymentsRefund, $p::FinanceDiscountsManage, $p::FinanceScholarshipsManage,
                 $p::FinanceExpensesView, $p::FinanceExpensesManage, $p::FinanceReportsView,
                 $p::InventoryView, $p::InventorySalesView, $p::InventoryReportsView,
+                // Phase 14: download the finance and inventory reports it already sees.
+                $p::ReportsExport,
             ],
             // Phase 11: day-to-day collection: invoices, payments at the counter, expenses and book sales. No reversals,
             // refunds, fee set-up or discounts.
@@ -96,17 +104,23 @@ enum SchoolRole: string
             self::ExaminationOfficer => [
                 $p::SchoolDashboardView, $p::StudentsView, $p::ClassesView, $p::SubjectsView, $p::ExaminationsManage, $p::ResultsPublish, $p::ReportsView,
                 $p::AcademicsAllClasses, $p::ExaminationsView, $p::MarksEnter, $p::MarksCorrect, $p::ResultsView, $p::TimetableView, $p::CalendarView,
+                // Phase 14: examination and result analytics.
+                $p::ReportsAcademicsView,
             ],
             self::AdmissionsOfficer => [
                 $p::SchoolDashboardView, $p::StudentsView, $p::StudentsCreate, $p::StudentsUpdate, $p::StudentsAdmit,
                 $p::StudentsManageEnrolments, $p::StudentsImport, $p::StudentsManageDocuments, $p::ParentsView, $p::ParentsCreate,
                 $p::ParentsUpdate, $p::ParentsManageRelationships, $p::ClassesView, $p::SubjectsView, $p::CalendarView,
+                // Phase 14: admission, enrolment and guardian statistics.
+                $p::ReportsView, $p::ReportsStudentsView,
             ],
             // Phase 11: the store. Selling records the payment through the sale itself, not finance.payments.record.
             self::InventoryOfficer => [
                 $p::SchoolDashboardView, $p::CalendarView,
                 $p::InventoryView, $p::InventoryManage, $p::InventoryPurchasesManage, $p::InventoryStockAdjust,
                 $p::InventorySalesView, $p::InventorySalesManage, $p::InventoryReportsView,
+                // Phase 14: the Reports workspace, where it sees the inventory reports only.
+                $p::ReportsView,
             ],
             self::NonTeachingStaff, self::Parent, self::Student => [$p::PortalAccess],
         };

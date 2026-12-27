@@ -69,7 +69,7 @@ Sign in at `/login` with the seeded local user, `developer@example.test` / `pass
 
 ```bash
 php artisan migrate
-php artisan access:sync     # adds new platform permissions to the system roles
+php artisan access:sync     # adds new permissions and gives the system roles their defaults
 ```
 
 ### First Super Admin (staging and production)
@@ -120,3 +120,4 @@ All environment-specific values live in `.env`; `.env.example` documents every v
 - [Design system](docs/06-design/design-system.md)
 - [Environments](docs/07-development/environments.md)
 - [Testing](docs/08-testing/testing.md)
+- [Reports, analytics and audit (Phase 14)](docs/17-reports-analytics-audit/README.md): school reporting workspace, platform analytics and MRR/ARR rules, activity logs, exports
