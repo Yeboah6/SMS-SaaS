@@ -142,8 +142,12 @@ it('shows subscription data on the platform school page and dashboard', function
         ->assertInertia(fn (Assert $page) => $page->where('subscription.available', true)->where('subscription.summary.status', 'trial'));
     $this->actingAs(subscriptionAdmin())->get("{$this->platform}/schools/{$this->royal->public_id}")
         ->assertInertia(fn (Assert $page) => $page->where('subscription.available', false)->where('subscription.canManage', true)->has('subscription.plans', 4));
+    // Phase 14 replaced the "pending" revenue placeholder with real recurring revenue. A trial is not recurring
+    // revenue, so with only a trial running nothing is counted and nothing is listed as unpriced.
     $this->actingAs(subscriptionAdmin())->get($this->platform)
-        ->assertInertia(fn (Assert $page) => $page->where('subscriptions.trial', 1)->where('subscriptions.expired', 0)->has('pending.revenue')->where('payments.review', 0));
+        ->assertInertia(fn (Assert $page) => $page->where('subscriptions.trial', 1)->where('subscriptions.expired', 0)
+            ->missing('pending')->where('revenue', ['currencies' => [], 'counted' => 0, 'unpriced' => 0])
+            ->where('payments.review', 0));
 });
 
 it('runs the scheduled processor idempotently', function () {

@@ -337,3 +337,29 @@ byte-order mark. Final focused runs covered 29 files: **320 tests, 320 passed, 0
 assertions.** **The full suite was not run for Phase 14.1.** Details are in
 [docs/17-reports-analytics-audit/testing.md](../17-reports-analytics-audit/testing.md#phase-141-corrections).
 
+
+## Phase 15 testing and security hardening (Pest, `tests/Feature/Security`, `tests/Concurrency`)
+
+Five new test files (25 tests):
+- `Security/RouteAuthorizationInventoryTest` (5): every route's authorization, the CSRF group, the exact public routes,
+  throttles, no file serving from the private disk;
+- `Security/TenantIsolationInventoryTest` (6): every `school_id` table, foreign keys, fail-closed scoping of every
+  scoped model, route-bound models, queued jobs, no cached tenant data;
+- `Security/AuthAndHttpHardeningTest` (6): session fixation, password-reset enumeration and throttling, CSRF with the
+  check switched on, cookies, security headers;
+- `Security/QueryScalingTest` (1): list pages make the same number of queries for 3 rows or 12;
+- `Finance/ApprovalRaceGuardsTest` (7): edits, voids and revocations after a decision are refused.
+
+`tests/Concurrency/race.php` (driven by `run.sh`) is not part of the Pest suite: it starts independent PHP processes
+against a `*_testing` database to race 11 operations. It found two defects that sequential tests could not show (an
+approved expense or discount could be changed after approval; a revocation or void could be repeated), both fixed.
+`Feature/Security` was added to the `RefreshDatabase` folders in `tests/Pest.php`. One existing assertion was
+corrected after the full suite (P15-14): `Subscriptions/SubscriptionPagesTest` expected the platform dashboard's
+`pending.revenue` placeholder, which Phase 14 replaced with real recurring revenue; it now checks the Phase 14
+contract exactly (no `pending`; a trial adds nothing to `revenue`).
+
+Focused and regression runs: 17/17 (1,091 assertions), 45/45 (1,031), 343/343 (3,715). Full suite (once, at the end,
+2026-12-27 21:35 to 2026-12-28 06:32, 4 processes): 883 tests, 882 passed, 1 failed (11,223 assertions); the failure
+was the stale assertion above. After the correction, a focused run of that file and the two dashboard test files
+passed 45/45 (644 assertions); the full suite was not rerun. Details, the issue register and the concurrency results
+are in [docs/18-testing-and-security](../18-testing-and-security/README.md).

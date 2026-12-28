@@ -113,25 +113,31 @@ class ExpenseService
     public function update(User $actor, Expense $expense, array $data): Expense
     {
         $this->authorize($actor, Permission::FinanceExpensesManage);
-
-        if ($expense->status !== ExpenseStatus::Pending) {
-            throw ValidationException::withMessages(['amount' => 'Only an expense awaiting approval can be changed. Void it and record a new one instead.']);
-        }
-
         $values = $this->values($data);
-        $purchase = InventoryPurchase::query()->where('expense_id', $expense->getKey())->first(['id', 'reference', 'total_cost']);
 
-        // The expense of a received purchase records exactly what the purchase cost.
-        if ($purchase !== null && ! Money::of($values['amount'], $expense->currency)->equals(Money::of((string) $purchase->total_cost, $expense->currency))) {
-            throw ValidationException::withMessages(['amount' => "This expense records stock purchase {$purchase->reference}, so its amount stays at the purchase total ({$purchase->total_cost})."]);
-        }
+        // Checked and changed under the row lock that decisions take: an edit that arrives while (or just after) the
+        // expense is approved is refused, so an approved expense never carries an amount its approver did not see.
+        DB::transaction(function () use ($actor, $expense, $values): void {
+            $locked = Expense::query()->whereKey($expense->getKey())->lockForUpdate()->firstOrFail();
 
-        $expense->forceFill($values);
-        $changed = array_keys($expense->getDirty());
-        $expense->save();
-        $this->audit->record('finance.expense.updated', $expense, ['reference' => $expense->reference, 'fields' => $changed], null, $actor);
+            if ($locked->status !== ExpenseStatus::Pending) {
+                throw ValidationException::withMessages(['amount' => 'Only an expense awaiting approval can be changed. Void it and record a new one instead.']);
+            }
 
-        return $expense;
+            $purchase = InventoryPurchase::query()->where('expense_id', $locked->getKey())->first(['id', 'reference', 'total_cost']);
+
+            // The expense of a received purchase records exactly what the purchase cost.
+            if ($purchase !== null && ! Money::of($values['amount'], $locked->currency)->equals(Money::of((string) $purchase->total_cost, $locked->currency))) {
+                throw ValidationException::withMessages(['amount' => "This expense records stock purchase {$purchase->reference}, so its amount stays at the purchase total ({$purchase->total_cost})."]);
+            }
+
+            $locked->forceFill($values);
+            $changed = array_keys($locked->getDirty());
+            $locked->save();
+            $this->audit->record('finance.expense.updated', $locked, ['reference' => $locked->reference, 'fields' => $changed], null, $actor);
+        });
+
+        return $expense->refresh();
     }
 
     public function approve(User $actor, Expense $expense, ?string $note = null): Expense
@@ -148,14 +154,19 @@ class ExpenseService
     {
         $this->authorize($actor, Permission::FinanceExpensesApprove);
 
-        if ($expense->status !== ExpenseStatus::Approved) {
-            throw ValidationException::withMessages(['reason' => 'Only an approved expense can be voided.']);
-        }
+        // Under the row lock, so the same expense is never voided (and audited) twice.
+        DB::transaction(function () use ($actor, $expense, $reason): void {
+            $locked = Expense::query()->whereKey($expense->getKey())->lockForUpdate()->firstOrFail();
 
-        $expense->forceFill(['status' => ExpenseStatus::Void, 'voided_at' => now(), 'voided_by' => $actor->getKey(), 'void_reason' => $reason])->save();
-        $this->audit->record('finance.expense.voided', $expense, ['reference' => $expense->reference, 'reason' => $reason], null, $actor);
+            if ($locked->status !== ExpenseStatus::Approved) {
+                throw ValidationException::withMessages(['reason' => 'Only an approved expense can be voided.']);
+            }
 
-        return $expense;
+            $locked->forceFill(['status' => ExpenseStatus::Void, 'voided_at' => now(), 'voided_by' => $actor->getKey(), 'void_reason' => $reason])->save();
+            $this->audit->record('finance.expense.voided', $locked, ['reference' => $locked->reference, 'reason' => $reason], null, $actor);
+        });
+
+        return $expense->refresh();
     }
 
     /**

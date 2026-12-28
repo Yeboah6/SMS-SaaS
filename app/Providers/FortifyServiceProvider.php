@@ -3,14 +3,18 @@
 namespace App\Providers;
 
 use App\Actions\Fortify\ResetUserPassword;
-use Illuminate\Cache\RateLimiting\Limit;
+use App\Http\Responses\PasswordResetLinkResponse;
 use App\Models\User;
+use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\RateLimiter;
+use Illuminate\Support\Facades\Route;
 use Illuminate\Support\ServiceProvider;
 use Illuminate\Support\Str;
 use Inertia\Inertia;
+use Laravel\Fortify\Contracts\FailedPasswordResetLinkRequestResponse;
+use Laravel\Fortify\Contracts\SuccessfulPasswordResetLinkRequestResponse;
 use Laravel\Fortify\Fortify;
 
 class FortifyServiceProvider extends ServiceProvider
@@ -41,6 +45,24 @@ class FortifyServiceProvider extends ServiceProvider
             $key = Str::transliterate(Str::lower((string) $request->input(Fortify::username())).'|'.$request->ip());
 
             return Limit::perMinute(5)->by($key);
+        });
+
+        // Phase 15: one answer for every reset-link request (no account enumeration), and a limit per address of origin
+        // on requesting links and on setting a new password with a token, which Fortify's routes do not have.
+        $this->app->bind(FailedPasswordResetLinkRequestResponse::class, PasswordResetLinkResponse::class);
+        $this->app->bind(SuccessfulPasswordResetLinkRequestResponse::class, PasswordResetLinkResponse::class);
+
+        RateLimiter::for('password-reset', fn (Request $request): array => [
+            Limit::perMinute(5)->by('password-reset-minute:'.$request->ip()),
+            Limit::perHour(30)->by('password-reset-hour:'.$request->ip()),
+        ]);
+
+        $this->app->booted(function (): void {
+            foreach (Route::getRoutes()->getRoutes() as $route) {
+                if (in_array($route->getName(), ['password.email', 'password.update'], true)) {
+                    $route->middleware('throttle:password-reset');
+                }
+            }
         });
     }
 }

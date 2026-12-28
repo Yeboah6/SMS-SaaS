@@ -86,13 +86,20 @@ class ReductionService
     public function updateDiscount(User $actor, Discount $discount, array $data): Discount
     {
         $this->authorize($actor, Permission::FinanceDiscountsManage);
-        $this->assertPending($discount);
-        $discount->forceFill($this->discountValues($data));
-        $changed = array_keys($discount->getDirty());
-        $discount->save();
-        $this->audit->record('finance.discount.updated', $discount, ['fields' => $changed], null, $actor);
+        $values = $this->discountValues($data);
 
-        return $discount;
+        // Checked and changed under the row lock that decisions take: an edit that arrives while (or just after) the
+        // discount is approved is refused, so an approved discount is always the one its approver saw.
+        DB::transaction(function () use ($actor, $discount, $values): void {
+            $locked = Discount::query()->whereKey($discount->getKey())->lockForUpdate()->firstOrFail();
+            $this->assertPending($locked);
+            $locked->forceFill($values);
+            $changed = array_keys($locked->getDirty());
+            $locked->save();
+            $this->audit->record('finance.discount.updated', $locked, ['fields' => $changed], null, $actor);
+        });
+
+        return $discount->refresh();
     }
 
     // ---------------------------------------------------------------- scholarships and awards
@@ -219,12 +226,20 @@ class ReductionService
     {
         $this->authorize($actor, Permission::FinanceDiscountsApprove);
 
-        if ($reduction->status !== ApprovalStatus::Approved) {
-            throw ValidationException::withMessages(['note' => 'Only an approved reduction can be revoked.']);
-        }
+        // Re-read under a row lock (as decisions do): a second revocation at the same moment, or one made from a copy
+        // loaded before someone else revoked it, finds the reduction already revoked instead of revoking it again.
+        DB::transaction(function () use ($actor, $reduction, $note): void {
+            $locked = $reduction->newQuery()->whereKey($reduction->getKey())->lockForUpdate()->firstOrFail();
 
-        $reduction->forceFill(['status' => ApprovalStatus::Revoked, 'decided_by' => $actor->getKey(), 'decided_at' => now(), 'decision_note' => $note])->save();
-        $this->audit->record($this->event($reduction, 'revoked'), $reduction, ['note' => $note], null, $actor);
+            if ($locked->status !== ApprovalStatus::Approved) {
+                throw ValidationException::withMessages(['note' => 'Only an approved reduction can be revoked.']);
+            }
+
+            $locked->forceFill(['status' => ApprovalStatus::Revoked, 'decided_by' => $actor->getKey(), 'decided_at' => now(), 'decision_note' => $note])->save();
+            $this->audit->record($this->event($locked, 'revoked'), $locked, ['note' => $note], null, $actor);
+        });
+
+        $reduction->refresh();
     }
 
     // ---------------------------------------------------------------- applying reductions to invoice lines

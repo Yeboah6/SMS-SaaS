@@ -33,7 +33,10 @@ return [
         'local' => [
             'driver' => 'local',
             'root' => storage_path('app/private'),
-            'serve' => true,
+            // Phase 15: not served over HTTP. Private files (student and staff documents, finance attachments, photos,
+            // imports) are only ever sent by controllers that check permissions; the application issues no signed
+            // storage URLs, so the framework's /storage/{path} routes were unused surface.
+            'serve' => false,
             'throw' => false,
             'report' => false,
         ],
