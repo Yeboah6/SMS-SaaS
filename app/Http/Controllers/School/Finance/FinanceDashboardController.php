@@ -29,10 +29,12 @@ class FinanceDashboardController extends Controller
             $values['term'] = $term ? (string) $term->getKey() : '';
         }
 
+        // The page and its period filter appear first; the figures (most of the queries) follow in one request that the
+        // browser makes once the page is shown (Inertia deferred props), through the same route and permission checks.
         return Inertia::render('school/finance/dashboard', [
-            'dashboard' => $dashboard->build($request->user(), $filters),
+            'dashboard' => Inertia::defer(fn () => $dashboard->build($request->user(), $filters)),
             'filters' => $values,
-            'years' => $this->yearOptions(),
+            'years' => fn () => $this->yearOptions(),
         ]);
     }
 }

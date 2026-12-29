@@ -32,4 +32,4 @@ Migrations: `notifications`, `support_tickets`, `support_ticket_messages`, `syst
 
 ## Sidebar
 
-Sections and items are defined in `resources/js/constants/navigation.js` and filtered by the permissions the server shares with the page. Items for later phases (Subscriptions, Billing and payments, Usage and add-ons) are shown disabled with a "Soon" label and have no routes. Hiding an item is presentation only; every route is protected on the server.
+Sections and items are defined in `resources/js/constants/navigation.js` and filtered by the permissions the server shares with the page. Items for later phases were once shown disabled with a "Soon" label; since Phase 13 every item links to a working page (the disabled style is still supported but no item uses it). Hiding an item is presentation only; every route is protected on the server.

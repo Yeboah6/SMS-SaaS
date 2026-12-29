@@ -102,7 +102,7 @@ export function PreferencesForm({ category, values, options, action, submitLabel
                     <Toggle
                         id="notifications_enabled"
                         label="Attendance notifications"
-                        description="Lets the school notify parents about attendance once that module is available."
+                        description="Lets the school alert parents when their child is marked absent. Choose the channels under Notifications."
                         checked={flag('notifications_enabled')}
                         onChange={(v) => set('notifications_enabled', v)}
                     />
@@ -112,8 +112,8 @@ export function PreferencesForm({ category, values, options, action, submitLabel
             {category === 'finance' && (
                 <>
                     <p className="rounded-xl bg-accent p-3 text-xs text-muted-foreground">
-                        These are preferences for the school's own fee management, which arrives in a later phase. They are separate from
-                        the platform subscription you pay.
+                        These settings are used by the school's fees: invoice and receipt numbers, the payment reference and what students
+                        see. They are separate from the platform subscription you pay.
                     </p>
                     <div className="grid gap-4 md:grid-cols-2">
                         <TextField
@@ -283,7 +283,7 @@ export function PreferencesForm({ category, values, options, action, submitLabel
                         <Toggle
                             id="sms_enabled"
                             label="SMS notifications"
-                            description="Preference only: SMS sending arrives with the SMS module. Nothing is sent or charged now."
+                            description="Texts are sent only when a text message provider is set up. Each text uses the school's SMS credits."
                             checked={flag('sms_enabled')}
                             onChange={(v) => set('sms_enabled', v)}
                         />

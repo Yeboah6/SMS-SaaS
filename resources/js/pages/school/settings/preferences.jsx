@@ -19,7 +19,7 @@ const TITLES = {
     },
     notifications: {
         title: 'Notifications',
-        description: 'Channels and contacts for school notifications. SMS sending arrives with the SMS module.',
+        description: "Channels and contacts for school notifications. Text messages (SMS) use the school's SMS credits.",
     },
 };
 

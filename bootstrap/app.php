@@ -9,6 +9,7 @@ use App\Http\Middleware\EnsurePlatformAccess;
 use App\Http\Middleware\EnsureSchoolMembership;
 use App\Http\Middleware\EnsureStudentInReach;
 use App\Http\Middleware\HandleInertiaRequests;
+use App\Http\Middleware\RefusePrefetch;
 use App\Http\Middleware\RequirePlatformContext;
 use App\Http\Middleware\RequireSchoolContext;
 use App\Http\Middleware\ResolveSchoolTenant;
@@ -81,6 +82,8 @@ return Application::configure(basePath: dirname(__DIR__))
             'platform.access' => EnsurePlatformAccess::class,
             'entitled' => EnsureEntitlement::class,
             'student.reach' => EnsureStudentInReach::class,
+            // GET routes that record or change something (marking read, audit entries, payment checks) refuse prefetches.
+            'no.prefetch' => RefusePrefetch::class,
         ]);
     })
     ->withExceptions(function (Exceptions $exceptions): void {

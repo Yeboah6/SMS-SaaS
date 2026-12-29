@@ -6,7 +6,7 @@ export function InputError({ message, className }) {
     }
 
     return (
-        <p role="alert" className={cn('text-xs text-destructive', className)}>
+        <p role="alert" className={cn('input-error text-xs text-destructive', className)}>
             {message}
         </p>
     );

@@ -206,7 +206,7 @@ export default function StaffShow({ category, member, identities, assignments, d
                         <div>
                             <h2 className="panel-title">Classes and subjects</h2>
                             <p className="text-xs text-muted-foreground">
-                                Current teaching responsibilities. Timetables come in a later phase.
+                                Current teaching responsibilities. Lessons are scheduled on the Timetable page.
                             </p>
                         </div>
                         {can('teachers.update') && <AssignDialog base={base} classes={options.classes} subjects={options.subjects} />}

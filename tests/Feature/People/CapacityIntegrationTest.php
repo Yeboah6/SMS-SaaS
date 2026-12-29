@@ -3,6 +3,7 @@
 use App\Contracts\Subscriptions\ActiveEnrolmentCounter;
 use App\Enums\People\EnrolmentStatus;
 use App\Enums\People\StudentStatus;
+use App\Enums\PlatformRole;
 use App\Models\People\DataImport;
 use App\Models\People\Student;
 use App\Models\People\StudentEnrolment;
@@ -15,6 +16,7 @@ use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
+use Inertia\Testing\AssertableInertia as Assert;
 
 beforeEach(function () {
     $this->fixture = peopleSchools(capacity: 3);
@@ -182,4 +184,34 @@ it('sends the existing capacity notices when admissions reach the limit', functi
     }
 
     expect(inPlatform(fn () => SubscriptionEvent::query()->where('school_id', $this->bright->id)->where('type', 'capacity_reached')->exists()))->toBeTrue();
+});
+
+it('shows capacity and the active student count, but never the students, on the platform school page to users with subscription access', function () {
+    admitStudent($this->bright, $this->manager, $this->class, $this->year, ['first_name' => 'Zorabelle', 'last_name' => 'Quintanilla']);
+    admitStudent($this->bright, $this->manager, $this->class, $this->year, ['first_name' => 'Esi']);
+    makeApplicant($this->bright, $this->manager, ['first_name' => 'Kojo']);
+    $page = 'http://admin.platform.test/platform/schools/'.$this->bright->public_id;
+
+    // The same figures as the capacity service gives the school: applicants do not count.
+    $response = $this->actingAs(makePlatformUser(PlatformRole::SalesAdministrator))->get($page)->assertOk()
+        ->assertInertia(fn (Assert $p) => $p->component('platform/schools/show')
+            ->has('usage.students', 8)
+            ->where('usage.students.available', true)
+            ->where('usage.students.base', 3)
+            ->where('usage.students.additional', 0)
+            ->where('usage.students.permitted', 3)
+            ->where('usage.students.active', 2)
+            ->where('usage.students.remaining', 1)
+            ->where('usage.students.percent', 66)
+            ->where('usage.students.countAvailable', true));
+    expect($response->getContent())->not->toContain('Quintanilla')->not->toContain('Zorabelle')
+        ->and(inPlatform(fn () => app(CapacityService::class)->summary($this->bright)))->toMatchArray(['active' => 2, 'permitted' => 3]);
+
+    // A platform user who may see the school but not its subscription gets a notice and no figures.
+    $this->actingAs(makePlatformUser(PlatformRole::SupportAdministrator))->get($page)->assertOk()
+        ->assertInertia(fn (Assert $p) => $p->has('usage.students', 2)
+            ->where('usage.students.available', false)
+            ->where('usage.students.message', 'Student figures are visible to users with subscription access.')
+            ->missing('usage.students.active')
+            ->missing('usage.students.permitted'));
 });

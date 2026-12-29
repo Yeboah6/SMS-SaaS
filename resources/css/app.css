@@ -201,6 +201,57 @@ textarea.field {
   padding: 12px;
   resize: vertical;
 }
+/*
+ * A field with an error: red outline and a warning sign inside the field, with the message under it. The message is
+ * a server validation error (InputError, class input-error) or a browser check (utils/form-validity.js). A field is
+ * marked by aria-invalid, or by an error message that follows it (directly, or after the wrapper that holds it).
+ */
+:is(input, select, textarea):is([aria-invalid="true"], [data-client-invalid], :has(~ .input-error)),
+:has(~ .input-error) > :is(input, select, textarea) {
+  border-color: var(--danger);
+  outline-color: var(--danger);
+  --tw-ring-color: color-mix(in srgb, var(--danger) 20%, transparent);
+}
+:is(input:not([type="checkbox"], [type="radio"], [type="file"], [type="range"], [type="color"], [type="hidden"]), select, textarea):is(
+    [aria-invalid="true"],
+    [data-client-invalid],
+    :has(~ .input-error)
+  ),
+:has(~ .input-error) > :is(input:not([type="checkbox"], [type="radio"], [type="file"], [type="range"], [type="color"], [type="hidden"]), select, textarea) {
+  padding-right: 36px;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Ccircle cx='8' cy='8' r='8' fill='%23f43f5e'/%3E%3Crect x='7.1' y='3.6' width='1.8' height='5.6' rx='0.9' fill='white'/%3E%3Ccircle cx='8' cy='11.8' r='1.05' fill='white'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 12px center;
+  background-size: 16px 16px;
+}
+.dark :is(input:not([type="checkbox"], [type="radio"], [type="file"], [type="range"], [type="color"], [type="hidden"]), select, textarea):is([aria-invalid="true"], [data-client-invalid], :has(~ .input-error)),
+.dark :has(~ .input-error) > :is(input:not([type="checkbox"], [type="radio"], [type="file"], [type="range"], [type="color"], [type="hidden"]), select, textarea) {
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Ccircle cx='8' cy='8' r='8' fill='%23fb7185'/%3E%3Crect x='7.1' y='3.6' width='1.8' height='5.6' rx='0.9' fill='%23171a2e'/%3E%3Ccircle cx='8' cy='11.8' r='1.05' fill='%23171a2e'/%3E%3C/svg%3E");
+}
+/* Keep clear of the field's own controls: a textarea's corner, a select arrow, date and number pickers, a show-password button. */
+/* (:not([type]) only matches the weight of the rules above, so these come after them and win.) */
+textarea:not([type]):is([aria-invalid="true"], [data-client-invalid], :has(~ .input-error)),
+:has(~ .input-error) > textarea:not([type]) {
+  background-position: right 12px top 12px;
+}
+:is(select, input:is([type="date"], [type="datetime-local"], [type="month"], [type="week"], [type="time"], [type="number"])):is(
+    [aria-invalid="true"],
+    [data-client-invalid],
+    :has(~ .input-error)
+  ),
+:has(~ .input-error) > :is(select, input:is([type="date"], [type="datetime-local"], [type="month"], [type="week"], [type="time"], [type="number"])) {
+  padding-right: 60px;
+  background-position: right 36px center;
+}
+.relative:has(> button) > input:is([aria-invalid="true"], [data-client-invalid]),
+.relative:has(~ .input-error):has(> button) > input {
+  padding-right: 68px;
+  background-position: right 44px center;
+}
+:is(input[type="checkbox"], input[type="radio"]):is([aria-invalid="true"], [data-client-invalid]) {
+  outline: 2px solid var(--danger);
+  outline-offset: 2px;
+}
 .searchbox {
   display: flex;
   align-items: center;

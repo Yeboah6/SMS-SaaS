@@ -15,6 +15,8 @@ use App\Models\Subscriptions\SubscriptionChange;
 use App\Models\Subscriptions\SubscriptionEvent;
 use App\Models\Subscriptions\SubscriptionPeriod;
 use App\Models\Subscriptions\SubscriptionPlan;
+use Closure;
+use Illuminate\Database\Eloquent\Builder;
 
 /**
  * Builds the page data for subscription screens (platform and school). Read-only; callers must already be authorized
@@ -69,45 +71,83 @@ class SubscriptionPresenter
     }
 
     /**
-     * Everything shown on a subscription page.
+     * Everything shown on a subscription page: the overview and the usage and history below it.
      *
      * @return array<string, mixed>
      */
     public function details(SchoolSubscription $subscription, int $eventLimit = 50): array
     {
-        $school = $subscription->loadMissing('plan.features', 'school')->school;
-        $scope = fn ($query) => $query->forSchool($school)->where('school_subscription_id', $subscription->getKey());
+        return array_map(fn (Closure $part): mixed => $part(), [...$this->overview($subscription), ...$this->secondary($subscription, $eventLimit)]);
+    }
+
+    /**
+     * The first screen of a subscription page and what decides which plan actions are offered: the subscription, its
+     * entitlements, plan changes and payment requests. Each part is a callable, so it is only built when it is sent.
+     *
+     * @return array<string, Closure(): mixed>
+     */
+    public function overview(SchoolSubscription $subscription): array
+    {
+        $subscription->loadMissing('plan.features', 'school');
+        $scope = $this->scope($subscription);
 
         return [
-            'subscription' => $this->summary($subscription),
-            'entitlements' => $this->entitlements->fromSubscription($subscription)->toArray(),
-            'capacity' => $this->capacity->summary($school),
-            'sms' => $this->sms->breakdown($school),
-            'periods' => $scope(SubscriptionPeriod::query())->with('plan:id,name')->latest('starts_at')->limit(24)->get()->map(fn (SubscriptionPeriod $p): array => [
-                'kind' => $p->kind, 'plan' => $p->plan_snapshot['name'] ?? $p->plan->name, 'billingFrequency' => $p->billing_frequency?->value,
-                'startsAt' => $p->starts_at->toIso8601String(), 'endsAt' => $p->ends_at->toIso8601String(),
-                'amount' => $p->amount !== null ? (string) $p->amount : null, 'currency' => $p->currency,
-            ])->all(),
-            'changes' => $scope(SubscriptionChange::query())->with(['fromPlan:id,name', 'toPlan:id,name'])->latest('id')->limit(20)->get()->map(fn (SubscriptionChange $c): array => [
+            'subscription' => fn (): array => $this->summary($subscription),
+            'entitlements' => fn (): array => $this->entitlements->fromSubscription($subscription)->toArray(),
+            'changes' => fn (): array => $scope(SubscriptionChange::query())->with(['fromPlan:id,name', 'toPlan:id,name'])->latest('id')->limit(20)->get()->map(fn (SubscriptionChange $c): array => [
                 'publicId' => $c->public_id, 'type' => $c->type->value, 'status' => $c->status->value, 'from' => $c->fromPlan->name, 'to' => $c->toPlan->name,
                 'effectiveAt' => $c->effective_at?->toIso8601String(), 'amount' => $c->prorated_amount !== null ? (string) $c->prorated_amount : null,
                 'currency' => $c->currency, 'blockedReason' => $c->blocked_reason, 'open' => $c->status->isOpen(), 'createdAt' => $c->created_at->toIso8601String(),
             ])->all(),
-            'billingActions' => $scope(SubscriptionBillingAction::query())->latest('id')->limit(30)->get()->map(fn (SubscriptionBillingAction $a): array => [
+            'billingActions' => fn (): array => $scope(SubscriptionBillingAction::query())->latest('id')->limit(30)->get()->map(fn (SubscriptionBillingAction $a): array => [
                 'publicId' => $a->public_id, 'reference' => $a->reference, 'type' => $a->type->value, 'status' => $a->status->value,
                 'amount' => (string) $a->amount, 'currency' => $a->currency, 'description' => $a->description,
                 'dueAt' => $a->due_at?->toIso8601String(), 'expiresAt' => $a->expires_at?->toIso8601String(), 'paidAt' => $a->paid_at?->toIso8601String(),
                 'failures' => $a->failure_count, 'lastFailureReason' => $a->last_failure_reason, 'cancellationReason' => $a->cancellation_reason,
                 'createdAt' => $a->created_at->toIso8601String(),
             ])->all(),
-            'addons' => $scope(SubscriptionAddon::query())->latest('id')->limit(50)->get()->map(fn (SubscriptionAddon $a): array => [
+        ];
+    }
+
+    /**
+     * Usage and history, below the first screen: student capacity, SMS credits, periods, add-ons and events. Callables,
+     * so a page can send them after it appears (Inertia deferred props).
+     *
+     * @return array<string, Closure(): mixed>
+     */
+    public function secondary(SchoolSubscription $subscription, int $eventLimit = 50): array
+    {
+        $school = $subscription->loadMissing('plan.features', 'school')->school;
+        $scope = $this->scope($subscription);
+
+        return [
+            'capacity' => fn (): array => $this->capacity->summary($school),
+            'sms' => fn (): array => $this->sms->breakdown($school),
+            'periods' => fn (): array => $scope(SubscriptionPeriod::query())->with('plan:id,name')->latest('starts_at')->limit(24)->get()->map(fn (SubscriptionPeriod $p): array => [
+                'kind' => $p->kind, 'plan' => $p->plan_snapshot['name'] ?? $p->plan->name, 'billingFrequency' => $p->billing_frequency?->value,
+                'startsAt' => $p->starts_at->toIso8601String(), 'endsAt' => $p->ends_at->toIso8601String(),
+                'amount' => $p->amount !== null ? (string) $p->amount : null, 'currency' => $p->currency,
+            ])->all(),
+            'addons' => fn (): array => $scope(SubscriptionAddon::query())->latest('id')->limit(50)->get()->map(fn (SubscriptionAddon $a): array => [
                 'publicId' => $a->public_id, 'name' => $a->addon_snapshot['name'] ?? '', 'type' => $a->type->value, 'quantity' => $a->quantity, 'units' => $a->units,
                 'amount' => (string) $a->amount, 'currency' => $a->currency, 'status' => $a->status->value, 'fulfilmentStatus' => $a->fulfilment_status->value,
                 'fulfilmentNotes' => $a->fulfilment_notes, 'recurring' => $a->type->isRecurring(), 'service' => $a->type->isService(),
                 'activatedAt' => $a->activated_at?->toIso8601String(), 'createdAt' => $a->created_at->toIso8601String(),
             ])->all(),
-            'events' => $scope(SubscriptionEvent::query())->with('actor:id,name')->latest('id')->limit($eventLimit)->get()->map(fn (SubscriptionEvent $e) => $this->event($e))->all(),
+            'events' => fn (): array => $scope(SubscriptionEvent::query())->with('actor:id,name')->latest('id')->limit($eventLimit)->get()->map(fn (SubscriptionEvent $e) => $this->event($e))->all(),
         ];
+    }
+
+    /**
+     * Limits a query to the subscription's own school and records.
+     *
+     * @return Closure(Builder): Builder
+     */
+    private function scope(SchoolSubscription $subscription): Closure
+    {
+        $school = $subscription->school;
+
+        return fn (Builder $query): Builder => $query->forSchool($school)->where('school_subscription_id', $subscription->getKey());
     }
 
     /**

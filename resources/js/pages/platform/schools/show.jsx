@@ -5,10 +5,10 @@ import { ConfirmDialog } from '@/components/shared/confirm-dialog';
 import { EmptyState } from '@/components/shared/empty-state';
 import { InputError } from '@/components/shared/input-error';
 import { PageHeader } from '@/components/shared/page-header';
-import { PendingPanel } from '@/components/shared/pending-panel';
+import { NoAccessPanel } from '@/components/shared/no-access-panel';
 import { formatBytes } from '@/components/sms/panels';
 import { StatusBadge } from '@/components/shared/status-badge';
-import { EntitlementsPanel, SubscriptionOverview } from '@/components/subscriptions/panels';
+import { CapacityPanel, EntitlementsPanel, SubscriptionOverview } from '@/components/subscriptions/panels';
 import { PlanRequestDialog } from '@/components/subscriptions/plan-request-dialog';
 
 import { TabList } from '@/components/shared/tab-list';
@@ -364,7 +364,11 @@ export default function SchoolShow({ school, domains, details, activity, subscri
 
             {tab === 'Usage' && (
                 <div className="grid gap-4 md:grid-cols-3">
-                    <PendingPanel title="Active students" message={usage.students.message} phase="Student management" />
+                    {usage.students.available ? (
+                        <CapacityPanel capacity={usage.students} />
+                    ) : (
+                        <NoAccessPanel title="Student capacity" message={usage.students.message} />
+                    )}
                     {usage.storage.available ? (
                         <section className="panel">
                             <div className="flex items-center justify-between">
@@ -396,7 +400,7 @@ export default function SchoolShow({ school, domains, details, activity, subscri
                             </div>
                         </section>
                     ) : (
-                        <PendingPanel title="Storage" message={usage.storage.message} phase="Access" />
+                        <NoAccessPanel title="Storage" message={usage.storage.message} />
                     )}
                     {usage.sms.available ? (
                         <section className="panel">
@@ -428,7 +432,7 @@ export default function SchoolShow({ school, domains, details, activity, subscri
                             </div>
                         </section>
                     ) : (
-                        <PendingPanel title="SMS" message={usage.sms.message} phase="Access" />
+                        <NoAccessPanel title="SMS" message={usage.sms.message} />
                     )}
                 </div>
             )}

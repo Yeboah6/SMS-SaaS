@@ -154,7 +154,8 @@ function PreferencesForm({ base, preferences }) {
                 <h2 className="panel-title">Notification preferences</h2>
                 <p className="mt-1 text-xs text-muted-foreground">
                     Choose how each kind of message reaches you. Some messages always reach you (marked with a lock). A channel the school
-                    has switched off cannot be chosen. Text messages (SMS) are not available yet.
+                    has switched off cannot be chosen. Text messages (SMS) can be chosen only when the school sends them and a text message
+                    provider is set up.
                 </p>
             </div>
             <div className="table-wrap">

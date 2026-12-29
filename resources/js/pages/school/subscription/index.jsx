@@ -1,7 +1,8 @@
-import { Head, Link, router } from '@inertiajs/react';
+import { Deferred, Head, Link, router } from '@inertiajs/react';
 import { useState } from 'react';
 import { ConfirmDialog } from '@/components/shared/confirm-dialog';
 import { InputError } from '@/components/shared/input-error';
+import { SkeletonPanel } from '@/components/shared/loading-skeleton';
 import { PageHeader } from '@/components/shared/page-header';
 import {
     AddonsPanel,
@@ -54,6 +55,10 @@ function StatusNotice({ status, trialEndsAt, graceEndsAt, periodEnd, cancelAtPer
     );
 }
 
+/**
+ * The overview, plan changes, payment requests and plans arrive with the page (they decide which actions are offered).
+ * Capacity, SMS credits, add-ons and the event history are deferred props, loaded once the page is shown.
+ */
 export default function SchoolSubscription(props) {
     const {
         subscription,
@@ -224,8 +229,12 @@ export default function SchoolSubscription(props) {
                     <div className="grid gap-4 md:grid-cols-2">
                         <SubscriptionOverview subscription={subscription} entitlements={entitlements} />
                         <EntitlementsPanel entitlements={entitlements} />
-                        <CapacityPanel capacity={capacity} />
-                        <SmsPanel sms={sms} />
+                        <Deferred data="capacity" fallback={<SkeletonPanel title="Student capacity" rows={3} />}>
+                            {() => <CapacityPanel capacity={capacity} />}
+                        </Deferred>
+                        <Deferred data="sms" fallback={<SkeletonPanel title="SMS credits" rows={3} />}>
+                            {() => <SmsPanel sms={sms} />}
+                        </Deferred>
                     </div>
                     <div className="section-gap grid gap-4">
                         <ChangesPanel
@@ -251,25 +260,29 @@ export default function SchoolSubscription(props) {
                             }
                         />
                         <BillingActionsPanel actions={billingActions} />
-                        <AddonsPanel
-                            addons={addons}
-                            actions={
-                                can.manage &&
-                                status === 'active' &&
-                                purchasableAddons.length > 0 && (
-                                    <AddonRequestDialog
-                                        trigger={
-                                            <Button variant="outline" size="sm">
-                                                Request add-on
-                                            </Button>
-                                        }
-                                        url="/school/subscription/addons"
-                                        addons={purchasableAddons}
-                                        currency={subscription.price?.currency ?? 'GHS'}
-                                    />
-                                )
-                            }
-                        />
+                        <Deferred data={['addons', 'purchasableAddons']} fallback={<SkeletonPanel title="Add-ons" rows={2} />}>
+                            {() => (
+                                <AddonsPanel
+                                    addons={addons}
+                                    actions={
+                                        can.manage &&
+                                        status === 'active' &&
+                                        purchasableAddons.length > 0 && (
+                                            <AddonRequestDialog
+                                                trigger={
+                                                    <Button variant="outline" size="sm">
+                                                        Request add-on
+                                                    </Button>
+                                                }
+                                                url="/school/subscription/addons"
+                                                addons={purchasableAddons}
+                                                currency={subscription.price?.currency ?? 'GHS'}
+                                            />
+                                        )
+                                    }
+                                />
+                            )}
+                        </Deferred>
                     </div>
                 </>
             ) : (
@@ -303,7 +316,9 @@ export default function SchoolSubscription(props) {
 
             {subscription && (
                 <div className="section-gap">
-                    <EventsPanel events={events} />
+                    <Deferred data="events" fallback={<SkeletonPanel title="Subscription history" rows={4} />}>
+                        {() => <EventsPanel events={events} />}
+                    </Deferred>
                 </div>
             )}
         </>

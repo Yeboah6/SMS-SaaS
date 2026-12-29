@@ -35,16 +35,19 @@ it('builds the school administrator dashboard from real records without academic
 
     $this->actingAs($admin)->get(BRIGHT_SCHOOL)->assertOk()
         ->assertInertia(fn (Assert $page) => $page->component('school/dashboard')
-            ->where('summary.students.total', 3)
-            ->where('summary.students.active', 3)
-            ->where('summary.classes.classes', 2)
-            ->where('summary.classes.streams', 2)
-            ->where('summary.fees.outstanding', '1300.00')
-            ->where('summary.fees.collectedToday', '200.00')
-            ->has('summary.activity')
             ->where('financeFocused', false)
             ->where('authorization.permissions', fn ($permissions) => ! collect($permissions)->intersect(['marks.enter', 'report_cards.remark', 'results.publish'])->count()
-                && collect($permissions)->contains('announcements.publish')));
+                && collect($permissions)->contains('announcements.publish'))
+            // The summary is a deferred prop: loaded by the browser in a second request once the page is shown.
+            ->missing('summary')
+            ->loadDeferredProps(fn (Assert $deferred) => $deferred
+                ->where('summary.students.total', 3)
+                ->where('summary.students.active', 3)
+                ->where('summary.classes.classes', 2)
+                ->where('summary.classes.streams', 2)
+                ->where('summary.fees.outstanding', '1300.00')
+                ->where('summary.fees.collectedToday', '200.00')
+                ->has('summary.activity')));
 
     // The marks and remarks pages stay closed to the administrator, whatever the URL.
     $exam = markedExamination($this->bright, $this->owner, $this->f['basic1'], $this->f['brightTerms'], [[$this->f['ama'], 30, 70], [$this->f['kofi'], 25, 60]]);
@@ -65,18 +68,20 @@ it('gives the accountant a finance workspace without approval rights, and keeps 
     $payment = payFees($this->bright, $this->owner, $this->f['ama'], '200.00');
 
     $this->actingAs($accountant)->get(BRIGHT_SCHOOL)->assertOk()
-        ->assertInertia(fn (Assert $page) => $page->component('school/dashboard')->where('financeFocused', true)->where('summary.activity', null));
+        ->assertInertia(fn (Assert $page) => $page->component('school/dashboard')->where('financeFocused', true)
+            ->loadDeferredProps(fn (Assert $deferred) => $deferred->where('summary.activity', null)));
 
     $this->actingAs($accountant)->get(BRIGHT_SCHOOL.'/finance')->assertOk()
-        ->assertInertia(fn (Assert $page) => $page->component('school/finance/dashboard')
-            ->where('dashboard.invoiceStatus.partiallyPaid', 1)
-            ->where('dashboard.invoiceStatus.unpaid', 2)
-            ->where('dashboard.expenseSummary.pending.count', 1)
-            ->where('dashboard.expenseSummary.pending.amount', '420.00')
-            ->where('dashboard.refundsCompleted.count', 0)
-            ->has('dashboard.reports', 4)
-            ->where('dashboard.activity', fn ($activity) => collect($activity)->pluck('action')->contains('finance.expense.recorded')
-                && collect($activity)->every(fn ($row) => ! array_key_exists('metadata', (array) $row))));
+        ->assertInertia(fn (Assert $page) => $page->component('school/finance/dashboard')->missing('dashboard')
+            ->loadDeferredProps(fn (Assert $deferred) => $deferred
+                ->where('dashboard.invoiceStatus.partiallyPaid', 1)
+                ->where('dashboard.invoiceStatus.unpaid', 2)
+                ->where('dashboard.expenseSummary.pending.count', 1)
+                ->where('dashboard.expenseSummary.pending.amount', '420.00')
+                ->where('dashboard.refundsCompleted.count', 0)
+                ->has('dashboard.reports', 4)
+                ->where('dashboard.activity', fn ($activity) => collect($activity)->pluck('action')->contains('finance.expense.recorded')
+                    && collect($activity)->every(fn ($row) => ! array_key_exists('metadata', (array) $row)))));
 
     // No approval, whatever the URL: the accountant recorded the expense and does not hold expenses.approve.
     $this->actingAs($accountant)->post(BRIGHT_SCHOOL."/finance/expenses/{$expense->public_id}/approve")->assertForbidden();

@@ -93,9 +93,12 @@ export function AppShell({ brand, navigation, search, children }) {
                             </label>
                         </form>
                     ) : (
-                        <label className="searchbox w-full max-w-[370px]" title="Search is not available yet">
+                        <label
+                            className="searchbox w-full max-w-[370px]"
+                            title="There is no search across the whole workspace. Lists that can be searched have their own search box."
+                        >
                             <Search size={16} />
-                            <input aria-label="Global search" placeholder="Search (available in a later phase)" disabled />
+                            <input aria-label="Global search" placeholder="Search is on list pages" disabled />
                         </label>
                     )}
                     <div className="flex shrink-0 items-center gap-3">

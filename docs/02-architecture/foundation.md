@@ -55,6 +55,38 @@ resources/js/
 All three workspace layouts compose one `AppShell` and only supply their own brand and navigation, so they can diverge without
 duplicating the sidebar, top bar, notification area or profile menu.
 
+Loading pages early (added 2026-12-28, see [performance.md](../18-testing-and-security/performance.md)):
+
+- Pages are loaded through `utils/pages.js`, one file per page. Every menu item in `constants/navigation.js` names its
+  `page`. The sidebar preloads the files of the member's menu pages while the browser is idle, and a page's file when
+  its link is pointed at, focused or pressed.
+- Menu links prefetch the page's data when pressed (`prefetch: 'hover'` on a few main items). The rules are in
+  `utils/prefetch-guards.js`, installed in `app.jsx`.
+- A GET route that records or changes something when opened must carry the `no.prefetch` middleware.
+- Heavy pages may send slow data as Inertia deferred props (`Inertia::defer`), shown with `<Deferred>` and the
+  placeholders in `components/shared/loading-skeleton.jsx`.
+
+Validation messages (added 2026-12-29):
+
+- Laravel's built-in messages name the field in words. `lang/en/validation.php` (`attributes`) holds the names for
+  keys that do not read well (`q` is "search", `school_class_id` is "class"); every other field gets a name made from
+  its key by `App\Support\FieldNames` (registered in `AppServiceProvider`): no `_id`, no raw `terms.0.name`.
+- A list the person fills in row by row (terms, grades, components, invoice lines, purchase or sale rows, payment
+  invoices, announcement classes, promotion rows) is named with `:position` so the message gives the row number:
+  "The term 2 name field is required." Lists keyed by a student or staff member are not numbered; their rows are
+  labelled by name on the page. A new list editor needs its entries in the language file.
+- A message written for a field (`ValidationException::withMessages`, a rule's own message) is shown as written, so it
+  should make sense on its own: say which record or row it is about when it is shown away from the field.
+- Every error looks the same (2026-12-29): the field gets a red outline and a warning sign inside it, and the message
+  sits under it. Server errors use `InputError` (class `input-error`); a field is marked by `aria-invalid` or by an
+  `input-error` message right after it (or after the wrapper that holds it). Styles: "A field with an error" in
+  `resources/css/app.css`.
+- The browser's own checks (`required`, `type="email"`, `min`, `max`, `step`, `pattern`, `minlength`) never show the
+  browser's pop-up bubble. `utils/form-validity.js`, installed in `app.jsx`, shows their message under the field in
+  the server's wording ("The first name field is required."), named from the field's label (a radio or tick-box group
+  from its legend), focuses the first field with a problem, and removes a message when its field is edited. The
+  browser still blocks the form until the fields pass, and the server still validates everything.
+
 Folders from the original structural guide that have no Phase 1 purpose were not created: `forms/`, `tables/`, `dialogs/`,
 `charts/`, `contexts/`, `services/` and `ssr.jsx`. Server-side rendering is not enabled.
 

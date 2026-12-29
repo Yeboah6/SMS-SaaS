@@ -363,3 +363,63 @@ Focused and regression runs: 17/17 (1,091 assertions), 45/45 (1,031), 343/343 (3
 was the stale assertion above. After the correction, a focused run of that file and the two dashboard test files
 passed 45/45 (644 assertions); the full suite was not rerun. Details, the issue register and the concurrency results
 are in [docs/18-testing-and-security](../18-testing-and-security/README.md).
+
+## After Phase 15: pages that show first, and early loading (2026-12-28, at the user's request)
+
+What changed is in [performance.md](../18-testing-and-security/performance.md#applied-on-2026-12-28-pages-show-first-and-load-their-slower-parts-afterwards).
+
+- `Security/EarlyLoadingTest` (7):
+  - the exact list of the 14 GET routes that refuse prefetches;
+  - an announcement is marked read, onboarding progress recorded and a view of private school details audited only on
+    a real visit, never on an Inertia or browser prefetch (409, with the page address for Inertia);
+  - an ordinary page answers a prefetch with the usual permission checks;
+  - the two dashboards send their slower data in a second request that passes the same checks;
+  - the subscription page keeps its overview and plan actions in the first response; the platform page is unchanged.
+- `tests/js/preloading.test.js` (12): every menu item names an existing page; hover prefetch only on five main links;
+  idle preloading (order, once each, stop, Save-Data and 2G); the prefetch rules (cache emptied on form sends and on a
+  change of member or school, no prefetch while a form is sent). `tests/js/layouts.test.jsx` gained one test: menu
+  links carry their prefetch mode and cache time, and only the member's own menu pages are preloaded.
+- Existing assertions on data that is now deferred load it the way the browser does (`loadDeferredProps`) and check
+  the same values; each also checks that the data is not in the first response: `AcademicHttpTest` (the attendance
+  and coming dates are now top-level `attendance` and `upcoming`), `PortalSecurityTest`, `ExpensesAndReportsTest`.
+
+With the prefetch guard switched off, the three side-effect tests failed (200 instead of 409); with it on they pass.
+Focused runs: 40/40 (1,528 assertions: the new file, the three adapted files and `SubscriptionPagesTest`), then
+166/166 (3,045 assertions: announcements, notifications, onboarding, platform schools, checkout and billing returns,
+online fee payments, every export, analytics and activity, subscription security, route isolation, foundation and the
+`Feature/Security` inventories). Vitest 30/30. The menu's page names were also checked against what the server renders
+for all 67 school and platform links. The full suite was not run (no full-suite criterion applies: no change to
+authentication, authorization or tenancy).
+
+## After Phase 15: validation messages name the field (2026-12-29)
+
+`tests/Feature/Validation/FieldNamesTest.php` (13, in a new `Feature/Validation` folder in `tests/Pest.php`):
+
+- names made from keys: `_id` and `_ids`, `is_`, abbreviations, nested settings, lists of values in the singular, and
+  no row number for lists keyed by a student or staff id;
+- Laravel's messages use the names, with the row number for lists filled in row by row ("The term 2 name field is
+  required."), and a name a form gives itself still wins;
+- a message written for a field is unchanged;
+- real requests: the academic year form ("The term 2 name field is required.") and the platform schools list filter
+  ("The selected sort direction is invalid.").
+
+No existing assertion compared a message that changed (the only built-in message checked, "The guardian last name
+field is required." in `ImportExportTest`, reads the same). The full suite was not run (no full-suite criterion applies).
+
+## After Phase 15: field errors under the field, no browser bubbles (2026-12-29)
+
+`tests/js/form-validity.test.js` (13): a required field left empty and an invalid email address get a message under
+the field naming it, and the form is blocked; no check reaches the browser's pop-up (every `invalid` event is
+cancelled); the first field with a problem is focused; editing a field removes its message and the next try shows it
+again; a server error's `aria-invalid` and `aria-describedby` are kept; the message goes after a show-password
+wrapper, takes its own row in a grid, and is shown once for a radio group (named from its legend); a required tick
+box must be "accepted"; sending a form clears its messages; once uninstalled the browser reports the checks itself.
+The wording of each check (required, URL, pattern with its hint, maximum, whole number and step, a date limit shown
+as "1 Jan 2026", capitals kept, a page's own `setCustomValidity` message, "This field" when nothing names the field).
+jsdom does not check `step`, so the browser's result is given in that test.
+
+The look was checked on a standalone preview page (the built CSS and the real `form-validity.js`, sample fields in
+the light and dark themes) rendered with headless Microsoft Edge: red outline, the warning sign clear of the select
+arrow, the date picker and the show-password button, and the message under each field. The application's own pages
+were not opened in a browser. Vitest 43/43; ESLint (no errors), Prettier and the build pass. No PHP changed.
+

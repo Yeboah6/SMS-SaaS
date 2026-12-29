@@ -40,7 +40,7 @@ Route::middleware('can:platform.schools.manage')->group(function () {
     Route::post('/schools/{school}/onboarding/reminder', [SchoolOnboardingController::class, 'remind'])->middleware('throttle:10,1')->name('schools.onboarding.remind');
 });
 Route::middleware('can:platform.schools.view')->group(function () {
-    Route::get('/schools/{school}', [SchoolController::class, 'show'])->name('schools.show');
+    Route::get('/schools/{school}', [SchoolController::class, 'show'])->middleware('no.prefetch')->name('schools.show');
 });
 Route::patch('/schools/{school}', [SchoolController::class, 'update'])->middleware('can:platform.schools.update')->name('schools.update');
 Route::post('/schools/{school}/suspend', [SchoolController::class, 'suspend'])->middleware('can:platform.schools.suspend')->name('schools.suspend');
@@ -71,7 +71,7 @@ Route::middleware('can:platform.notifications.view')->group(function () {
 Route::middleware('can:platform.activity.view')->group(function () {
     Route::get('/activity', ActivityController::class)->name('activity.index');
     // Phase 14: export of the filtered log (limited in size, recorded in the log itself).
-    Route::get('/activity/export', [ActivityController::class, 'export'])->middleware(['can:platform.activity.export', 'throttle:10,1'])->name('activity.export');
+    Route::get('/activity/export', [ActivityController::class, 'export'])->middleware(['can:platform.activity.export', 'no.prefetch', 'throttle:10,1'])->name('activity.export');
 });
 
 // Phase 14: platform analytics. Revenue reports also need platform.billing.view, the SMS report platform.sms.view
@@ -80,7 +80,7 @@ Route::middleware('can:platform.activity.view')->group(function () {
 Route::middleware('can:platform.analytics.view')->prefix('analytics')->name('analytics.')->group(function () {
     Route::get('/', [AnalyticsController::class, 'index'])->name('index');
     Route::get('/{report}', [AnalyticsController::class, 'show'])->name('show');
-    Route::get('/{report}/export', [AnalyticsController::class, 'export'])->middleware(['can:platform.analytics.export', 'throttle:20,1'])->name('export');
+    Route::get('/{report}/export', [AnalyticsController::class, 'export'])->middleware(['can:platform.analytics.export', 'no.prefetch', 'throttle:20,1'])->name('export');
 });
 
 Route::middleware('can:platform.support.view')->group(function () {

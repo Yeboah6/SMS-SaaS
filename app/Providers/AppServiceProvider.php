@@ -32,6 +32,7 @@ use App\Services\Subscriptions\EntitlementService;
 use App\Services\Subscriptions\PaymentOutcomeHandler;
 use App\Services\Tenancy\SchoolContext;
 use App\Services\Tenancy\TenantResolver;
+use App\Support\FieldNames;
 use Carbon\CarbonImmutable;
 use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Database\Eloquent\Model;
@@ -41,8 +42,10 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\Facades\URL;
+use Illuminate\Support\Facades\Validator as ValidatorFactory;
 use Illuminate\Support\ServiceProvider;
 use Illuminate\Validation\Rules\Password;
+use Illuminate\Validation\Validator;
 use Laravel\Fortify\Contracts\LoginResponse as LoginResponseContract;
 use RuntimeException;
 use Spatie\Permission\PermissionRegistrar;
@@ -130,6 +133,12 @@ class AppServiceProvider extends ServiceProvider
         Password::defaults(fn (): Password => $this->app->isProduction()
             ? Password::min(12)->mixedCase()->numbers()->uncompromised()
             : Password::min(8));
+
+        // Validation messages name the field in words ("The class field is required.", "The term 2 name field is
+        // required."), never by its raw key. Names given by a form itself still win. See App\Support\FieldNames.
+        ValidatorFactory::resolver(fn ($translator, array $data, array $rules, array $messages, array $attributes): Validator => new Validator(
+            $translator, $data, $rules, $messages, $attributes + FieldNames::for(array_keys($rules), $translator),
+        ));
     }
 
     private function guardProductionConfiguration(): void

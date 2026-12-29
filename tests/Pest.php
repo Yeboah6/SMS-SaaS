@@ -8,7 +8,7 @@ pest()->extend(TestCase::class)->use(RefreshDatabase::class)
     ->beforeEach(fn () => app(SchoolContext::class)->markPlatform())
     ->in('Feature/Database');
 
-pest()->extend(TestCase::class)->use(RefreshDatabase::class)->in('Feature/Tenancy', 'Feature/Access', 'Feature/Platform', 'Feature/Subscriptions', 'Feature/Payments', 'Feature/Onboarding', 'Feature/People', 'Feature/Academics', 'Feature/Finance', 'Feature/Inventory', 'Feature/Portal', 'Feature/Communication', 'Feature/Sms', 'Feature/Storage', 'Feature/Reports', 'Feature/Audit', 'Feature/Security');
+pest()->extend(TestCase::class)->use(RefreshDatabase::class)->in('Feature/Tenancy', 'Feature/Access', 'Feature/Platform', 'Feature/Subscriptions', 'Feature/Payments', 'Feature/Onboarding', 'Feature/People', 'Feature/Academics', 'Feature/Finance', 'Feature/Inventory', 'Feature/Portal', 'Feature/Communication', 'Feature/Sms', 'Feature/Storage', 'Feature/Reports', 'Feature/Audit', 'Feature/Security', 'Feature/Validation');
 
 pest()->extend(TestCase::class)->in('Feature/Schema');
 

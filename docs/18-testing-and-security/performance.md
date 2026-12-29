@@ -156,6 +156,61 @@ Browser load and render times were not measured (no browser tooling).
 - Large data volumes (query times on big tables).
 - Browser rendering and asset loading.
 
+## Applied on 2026-12-28: pages show first and load their slower parts afterwards
+
+Done at the user's request after this measurement. No environment setting was changed.
+
+### 1. Deferred data on the three heaviest pages
+
+These pages now appear with their light data. The rest follows in one second request, which the browser makes once
+the page is shown (Inertia deferred props); grey placeholders mark where it will appear meanwhile. The second request
+passes the same route, middleware and permission checks as the page.
+
+| Page | Before: queries in one response | Now: first response | Now: second request | Moved to the second request |
+|---|---|---|---|---|
+| School dashboard | 35 | 11 | 26 | Today's attendance, coming dates, the summary (people, classes, staff attendance, fees, activity), announcements |
+| Finance dashboard | 34 | 11 | 25 | All figures; the period filter shows at once |
+| Subscription | 32 | 18 | 19 | Student capacity, SMS credits, periods, add-ons, history |
+
+Measured with the same fixture and method as above, sessions in memory, so each request also has its session read and
+save. In total the server does slightly more work (the second request repeats the middleware and the session), but the
+page switches sooner. On the subscription page the overview, plan changes, payment requests and plans stay in the first
+response, because they decide which actions the page offers. The platform's subscription page is unchanged.
+
+### 2. Page JavaScript loaded before it is needed
+
+Each page is its own JavaScript file. Starting 1.5 s after a page is shown, the files of the pages in the member's menu
+are loaded one at a time while the browser is idle. A page's file is also loaded when its menu link is pointed at,
+focused or pressed. Only static files are fetched: no page data and no server work. Nothing is preloaded while idle
+when the connection asks to save data (Save-Data, or a 2G connection). In development, this also makes Vite compile
+those pages before their first visit.
+
+### 3. Selective data prefetch from the menu
+
+- Menu links start loading the next page's data when the mouse button goes down (or Enter, from the keyboard) rather
+  than after the click. The answer is kept for 5 seconds.
+- Five main links also start after a short hover (75 ms), and keep the answer for 10 seconds: the platform dashboard
+  and schools list, the school dashboard and students list, and the portal home.
+- The prefetch cache is emptied when a form is sent and again when its answer arrives. No prefetch starts while a form
+  is being sent. The cache is also emptied when the signed-in member or the school changes.
+- 14 GET routes that record something when opened refuse prefetches with status 409 (`RefusePrefetch` middleware,
+  alias `no.prefetch`): announcement views (they mark the announcement read), onboarding steps (they record progress),
+  the platform's school page (it audits the view of private details), the three payment return pages (they check the
+  payment) and the seven exports (they are audited). If such a link is then used, the page opens with a normal
+  request, so the action happens only on a real visit.
+
+### Size of the JavaScript
+
+Built the same way before and after: the shared application chunk grew by about 5 KB (697,145 to 702,250 bytes) and
+all JavaScript by about 8 KB; there is one more chunk (the placeholders). The 681 KB given above is the same chunk in
+KiB.
+
+### Not measured
+
+No browser test was run, so load and render times in the browser were not measured. On the development server, which
+handles one request at a time, a hover prefetch can queue ahead of a click. That is why most links prefetch only when
+pressed.
+
 ## Candidate improvements (not applied; awaiting a decision)
 
 | Area | Change | Expected effect |
@@ -164,6 +219,6 @@ Browser load and render times were not measured (no browser tooling).
 | Development machine | Sessions and cache in files instead of MySQL (`.env`, local only) | No database commit per request |
 | Development machine | Built assets instead of the Vite development server when not editing JavaScript; project and database on an SSD | Faster first visits; no multi-second idle stalls |
 | Working practice | Do not browse the development site while a test suite runs | Removes the 10–35 s pages |
-| Application | Load the bell and announcement counts after the page appears; look the guardian record up once per request | Fewer queries on every page |
-| Application | Dashboard figures loaded after the page appears or cached briefly per school; fewer permission checks on the access page and reports directory | Faster heavy pages |
+| Application | Load the bell and announcement counts after the page appears; look the guardian record up once per request | Fewer queries on every page. Not applied: deferring the counts would add a second request to every page |
+| Application | Dashboard figures loaded after the page appears or cached briefly per school; fewer permission checks on the access page and reports directory | Faster heavy pages. Loading after the page appears is applied to three pages (see above); caching and the access page and reports directory are not |
 | Production | PHP-FPM with config and route caching, Redis for sessions, cache and queue, S3-compatible file storage, MySQL on SSD; a load test on staging before launch | Required for more than one server and for real traffic |

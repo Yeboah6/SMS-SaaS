@@ -1,4 +1,4 @@
-import { render, screen, within } from '@testing-library/react';
+import { fireEvent, render, screen, within } from '@testing-library/react';
 
 import { describe, expect, it, vi } from 'vitest';
 import { PageHeader } from '@/components/shared/page-header';
@@ -7,14 +7,18 @@ import { Button } from '@/components/ui/button';
 import { PlatformLayout } from '@/layouts/platform/platform-layout';
 import { PortalLayout } from '@/layouts/portal/portal-layout';
 import { SchoolLayout } from '@/layouts/school/school-layout';
+import { preloadPage, preloadPagesWhenIdle } from '@/utils/pages';
 
 let currentUrl = '/platform';
 let tenant = { context: 'platform', school: null };
 let permissions = ['platform.dashboard.view', 'platform.schools.view', 'platform.subscriptions.view'];
 
+// The menu's early loading (prefetch mode and cache time, page files) is shown as data attributes and spies.
+vi.mock('@/utils/pages', () => ({ preloadPage: vi.fn(), preloadPagesWhenIdle: vi.fn(() => () => undefined) }));
+
 vi.mock('@inertiajs/react', () => ({
-    Link: ({ href, children, ...rest }) => (
-        <a href={href} {...rest}>
+    Link: ({ href, children, prefetch, cacheFor, ...rest }) => (
+        <a href={href} data-prefetch={prefetch} data-cache-for={cacheFor} {...rest}>
             {children}
         </a>
     ),
@@ -101,6 +105,39 @@ describe('platform navigation', () => {
         expect(within(nav).getByRole('link', { name: 'Subscriptions' })).toHaveAttribute('href', '/platform/subscriptions');
         expect(within(nav).getByRole('link', { name: 'Billing and payments' })).toHaveAttribute('href', '/platform/billing');
         expect(within(nav).queryByText('Soon')).not.toBeInTheDocument();
+    });
+
+    it('loads the pages of its links early: data when pressed (or hovered, for main links), files when idle', () => {
+        currentUrl = '/platform/schools';
+        permissions = ['platform.dashboard.view', 'platform.schools.view', 'platform.subscriptions.view'];
+        vi.mocked(preloadPagesWhenIdle).mockClear();
+        render(
+            <PlatformLayout>
+                <p>Content</p>
+            </PlatformLayout>,
+        );
+
+        const nav = screen.getAllByRole('navigation', { name: 'Main navigation' })[0];
+        const dashboard = within(nav).getByRole('link', { name: 'Dashboard' });
+        const plans = within(nav).getByRole('link', { name: 'Plans and pricing' });
+        expect(dashboard).toHaveAttribute('data-prefetch', 'hover');
+        expect(dashboard).toHaveAttribute('data-cache-for', '10s');
+        expect(plans).toHaveAttribute('data-prefetch', 'click');
+        expect(plans).toHaveAttribute('data-cache-for', '5s');
+
+        // Only the pages of links this member sees, in menu order.
+        expect(preloadPagesWhenIdle).toHaveBeenCalledWith([
+            'platform/dashboard',
+            'platform/schools/index',
+            'platform/subscriptions/index',
+            'platform/plans/index',
+            'platform/addons/index',
+            'platform/storage/index',
+            'platform/subscriptions/activity',
+        ]);
+
+        fireEvent.pointerEnter(plans);
+        expect(preloadPage).toHaveBeenCalledWith('platform/plans/index');
     });
 
     it('shows the unread notification count', () => {

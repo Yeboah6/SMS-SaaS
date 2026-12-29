@@ -28,6 +28,7 @@ use App\Services\Platform\SchoolDirectory;
 use App\Services\Platform\SchoolRegistrationService;
 use App\Services\Platform\SchoolStatusService;
 use App\Services\Storage\SchoolStorageUsage;
+use App\Services\Subscriptions\CapacityService;
 use App\Services\Subscriptions\EntitlementService;
 use App\Services\Subscriptions\SmsWalletService;
 use App\Services\Subscriptions\SubscriptionPresenter;
@@ -158,8 +159,11 @@ class SchoolController extends Controller
             'subscription' => $this->subscription($school, $user),
             'onboarding' => $onboarding->platformSummary($school),
             'usage' => [
-                'students' => ['available' => false, 'message' => 'Active student count arrives with student management.'],
-                // Phase 13: recorded storage and SMS figures, for users who may see them.
+                // Student capacity and the active student count (numbers only, never the students), and the recorded
+                // storage and SMS figures, each for users who may see them.
+                'students' => $user->can('platform.subscriptions.view')
+                    ? ['available' => true] + app(CapacityService::class)->summary($school)
+                    : ['available' => false, 'message' => 'Student figures are visible to users with subscription access.'],
                 'storage' => $user->can('platform.subscriptions.view')
                     ? ['available' => true] + array_intersect_key(app(SchoolStorageUsage::class)->summary($school), array_flip(['quotaBytes', 'usedBytes', 'percent', 'state', 'configured', 'files']))
                     : ['available' => false, 'message' => 'Storage figures are visible to users with subscription access.'],

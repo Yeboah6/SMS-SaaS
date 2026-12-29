@@ -1,4 +1,4 @@
-import { Head, Link } from '@inertiajs/react';
+import { Deferred, Head, Link } from '@inertiajs/react';
 import { AlertTriangle, FileBarChart, Plus } from 'lucide-react';
 
 import { AreaTrend } from '@/components/charts/area-trend';
@@ -6,6 +6,7 @@ import { chartColors } from '@/components/charts/colors';
 import { Money } from '@/components/finance/shared';
 import { PeriodFilter } from '@/components/finance/period-filter';
 import { Can } from '@/components/shared/can';
+import { SkeletonCards, SkeletonPanel } from '@/components/shared/loading-skeleton';
 import { PageHeader } from '@/components/shared/page-header';
 import { StatCard } from '@/components/shared/stat-card';
 import { StatusBadge } from '@/components/shared/status-badge';
@@ -58,9 +59,8 @@ function WorkspaceRow({ dashboard, money }) {
     );
 }
 
-/** The school's own finance figures for the chosen period, from its invoices, payments and expenses. */
-export default function FinanceDashboard({ dashboard, filters, years }) {
-    const f = useFilters('/school/finance', filters);
+/** The figures for the chosen period, from the school's invoices, payments and expenses. */
+function Figures({ dashboard }) {
     const { totals, currency } = dashboard;
     const money = (value) => formatMoney(value, currency);
     const hasTrend = dashboard.trend.some((m) => m.collected !== 0 || m.expenses !== 0);
@@ -68,31 +68,6 @@ export default function FinanceDashboard({ dashboard, filters, years }) {
 
     return (
         <>
-            <Head title="Finance dashboard" />
-            <PageHeader
-                title="Finance dashboard"
-                description="Fees billed and collected, money spent and stock alerts, from the school's own records."
-                breadcrumbs={[{ title: 'School finance' }, { title: 'Dashboard' }]}
-                actions={
-                    <Can permission="finance.payments.record">
-                        <Button asChild>
-                            <Link href="/school/finance/payments/create">
-                                <Plus className="size-4" /> Record payment
-                            </Link>
-                        </Button>
-                    </Can>
-                }
-            />
-
-            <div className="mb-4 flex flex-wrap items-center gap-2">
-                <PeriodFilter values={f.values} years={years} onChange={f.setMany} />
-                {(dashboard.period.from || dashboard.period.to) && (
-                    <span className="text-xs text-muted-foreground">
-                        {formatDate(dashboard.period.from)} – {formatDate(dashboard.period.to)}
-                    </span>
-                )}
-            </div>
-
             <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
                 <StatCard featured label="Invoiced" value={money(totals.invoiced)} hint={`${totals.invoiceCount} invoices`} />
                 <StatCard
@@ -349,6 +324,66 @@ export default function FinanceDashboard({ dashboard, filters, years }) {
                     </Panel>
                 )}
             </div>
+        </>
+    );
+}
+
+/** Where the figures will appear while they load. */
+function FiguresSkeleton() {
+    return (
+        <>
+            <SkeletonCards />
+            <SkeletonCards className="mt-4" />
+            <div className="mt-4 grid gap-4 lg:grid-cols-3">
+                <SkeletonPanel title="Money in and out" rows={5} className="lg:col-span-2" />
+                <SkeletonPanel title="Received by method" rows={4} />
+            </div>
+        </>
+    );
+}
+
+/**
+ * The school's own finance figures for the chosen period, from its invoices, payments and expenses. The page and its
+ * period filter arrive first; the figures are a deferred prop that the browser loads once the page is shown, with
+ * placeholders meanwhile (also after the period changes).
+ */
+export default function FinanceDashboard({ dashboard, filters, years }) {
+    const f = useFilters('/school/finance', filters);
+
+    return (
+        <>
+            <Head title="Finance dashboard" />
+            <PageHeader
+                title="Finance dashboard"
+                description="Fees billed and collected, money spent and stock alerts, from the school's own records."
+                breadcrumbs={[{ title: 'School finance' }, { title: 'Dashboard' }]}
+                actions={
+                    <Can permission="finance.payments.record">
+                        <Button asChild>
+                            <Link href="/school/finance/payments/create">
+                                <Plus className="size-4" /> Record payment
+                            </Link>
+                        </Button>
+                    </Can>
+                }
+            />
+
+            <div className="mb-4 flex flex-wrap items-center gap-2">
+                <PeriodFilter values={f.values} years={years} onChange={f.setMany} />
+                <Deferred data="dashboard" fallback={null}>
+                    {() =>
+                        (dashboard.period.from || dashboard.period.to) && (
+                            <span className="text-xs text-muted-foreground">
+                                {formatDate(dashboard.period.from)} – {formatDate(dashboard.period.to)}
+                            </span>
+                        )
+                    }
+                </Deferred>
+            </div>
+
+            <Deferred data="dashboard" fallback={<FiguresSkeleton />}>
+                {() => <Figures dashboard={dashboard} />}
+            </Deferred>
         </>
     );
 }

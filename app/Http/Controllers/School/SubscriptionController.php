@@ -13,6 +13,7 @@ use App\Services\Subscriptions\AddonPurchaseService;
 use App\Services\Subscriptions\SubscriptionPresenter;
 use App\Services\Subscriptions\SubscriptionService;
 use App\Services\Tenancy\SchoolContext;
+use Closure;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
@@ -34,14 +35,24 @@ class SubscriptionController extends Controller
         Gate::authorize('view', [SchoolSubscription::class, $school]);
         $subscription = SchoolSubscription::query()->with(['school', 'plan.features'])->first();
 
+        // The overview, plans and payment requests appear first. Usage and history (capacity, SMS credits, periods,
+        // add-ons, events) follow in one request that the browser makes once the page is shown (Inertia deferred props),
+        // through the same route and authorization. Without a subscription the page shows none of them.
+        $later = $subscription
+            ? array_map(fn (Closure $part) => Inertia::defer($part), [
+                ...$presenter->secondary($subscription, 20),
+                'purchasableAddons' => fn () => $presenter->purchasableAddons($subscription),
+            ])
+            : ['purchasableAddons' => []];
+
         return Inertia::render('school/subscription/index', [
-            ...($subscription ? $presenter->details($subscription, 20) : $presenter->none($school)),
-            'plans' => $presenter->selectablePlans(false),
-            'purchasableAddons' => $subscription ? $presenter->purchasableAddons($subscription) : [],
+            ...($subscription ? $presenter->overview($subscription) : $presenter->none($school)),
+            ...$later,
+            'plans' => fn () => $presenter->selectablePlans(false),
             'trialDays' => (int) config('subscriptions.trial.days'),
             'trialAvailable' => $subscription === null,
-            'paymentsAvailable' => $payments->paymentsAvailable($school->currency ?: 'GHS'),
-            'can' => ['manage' => $request->user()->can('manage', [SchoolSubscription::class, $school])],
+            'paymentsAvailable' => fn () => $payments->paymentsAvailable($school->currency ?: 'GHS'),
+            'can' => fn () => ['manage' => $request->user()->can('manage', [SchoolSubscription::class, $school])],
         ]);
     }
 

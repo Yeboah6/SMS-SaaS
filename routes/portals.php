@@ -35,7 +35,7 @@ Route::middleware('can:portal.access')->group(function () {
 
     Route::prefix('payments/{checkout}')->name('payments.')->group(function () {
         Route::get('/', [PortalPaymentController::class, 'show'])->name('show');
-        Route::get('/return', [PortalPaymentController::class, 'return'])->middleware('throttle:30,1')->name('return');
+        Route::get('/return', [PortalPaymentController::class, 'return'])->middleware(['no.prefetch', 'throttle:30,1'])->name('return');
         Route::post('/refresh', [PortalPaymentController::class, 'refresh'])->middleware('throttle:30,1')->name('refresh');
     });
 
@@ -47,7 +47,7 @@ Route::middleware('can:portal.access')->group(function () {
     });
 
     Route::get('/announcements', [InboxController::class, 'index'])->name('inbox.index');
-    Route::get('/announcements/{announcement}', [InboxController::class, 'show'])->name('inbox.show');
+    Route::get('/announcements/{announcement}', [InboxController::class, 'show'])->middleware('no.prefetch')->name('inbox.show');
 
     Route::prefix('notifications')->name('notifications.')->group(function () {
         Route::get('/', [NotificationController::class, 'index'])->name('index');

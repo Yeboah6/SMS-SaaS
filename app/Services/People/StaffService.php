@@ -18,6 +18,7 @@ use App\Services\Audit\AuditLogger;
 use App\Services\Authorization\InvitationService;
 use App\Services\Authorization\SchoolMembershipService;
 use Illuminate\Database\UniqueConstraintViolationException;
+use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 use Spatie\Permission\Models\Role;
@@ -54,7 +55,8 @@ class StaffService
 
         return DB::transaction(function () use ($actor, $category, $data, $withIdentity) {
             $typed = trim((string) ($data['staff_number'] ?? ''));
-            $staff = new StaffMember($data);
+            // The staff number is never mass assigned: it is checked (format, unique in the school) or generated below.
+            $staff = new StaffMember(Arr::except($data, ['staff_number']));
             $staff->forceFill([
                 'category' => $category,
                 'staff_number' => $typed !== '' ? $this->numbers->acceptStaffNumber($typed) : $this->numbers->nextStaffNumber(),
@@ -91,7 +93,8 @@ class StaffService
 
         return DB::transaction(function () use ($actor, $staff, $data) {
             $number = trim((string) ($data['staff_number'] ?? ''));
-            $staff->fill($data);
+            // Not mass assigned (see create): a changed number is checked before it is set.
+            $staff->fill(Arr::except($data, ['staff_number']));
 
             if ($number !== '' && $number !== $staff->staff_number) {
                 $staff->staff_number = $this->numbers->acceptStaffNumber($number, $staff);

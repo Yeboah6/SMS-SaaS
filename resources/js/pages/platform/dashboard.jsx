@@ -6,7 +6,7 @@ import { Donut } from '@/components/charts/donut';
 import { Avatar } from '@/components/shared/avatar';
 import { EmptyState } from '@/components/shared/empty-state';
 import { PageHeader } from '@/components/shared/page-header';
-import { PendingPanel } from '@/components/shared/pending-panel';
+import { NoAccessPanel } from '@/components/shared/no-access-panel';
 import { ProgressBar } from '@/components/shared/progress-bar';
 import { StatCard } from '@/components/shared/stat-card';
 import { StatusBadge } from '@/components/shared/status-badge';
@@ -300,11 +300,7 @@ export default function PlatformDashboard({
                         </div>
                     </section>
                 ) : (
-                    <PendingPanel
-                        title="Recurring revenue"
-                        message="Revenue figures are visible to users with billing access."
-                        phase="Billing"
-                    />
+                    <NoAccessPanel title="Recurring revenue" message="Revenue figures are visible to users with billing access." />
                 )}
                 {payments ? (
                     <section className="panel">
@@ -334,7 +330,7 @@ export default function PlatformDashboard({
                         </div>
                     </section>
                 ) : (
-                    <PendingPanel title="Payments" message="Payment figures are visible to users with billing access." phase="Billing" />
+                    <NoAccessPanel title="Payments" message="Payment figures are visible to users with billing access." />
                 )}
                 <section className="panel">
                     <div className="flex items-center justify-between">
@@ -382,7 +378,7 @@ export default function PlatformDashboard({
                         </div>
                     </section>
                 ) : (
-                    <PendingPanel title="SMS usage" message="SMS figures are visible to users with SMS access." phase="SMS" />
+                    <NoAccessPanel title="SMS usage" message="SMS figures are visible to users with SMS access." />
                 )}
             </div>
 

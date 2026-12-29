@@ -154,7 +154,8 @@ it('works out collection, outstanding, class and income reports from the records
 
 it('builds the finance dashboard from real records only, with no SaaS revenue', function () {
     $this->actingAs($this->owner)->get(BRIGHT_SCHOOL.'/finance')->assertOk()
-        ->assertInertia(fn (Assert $page) => $page->component('school/finance/dashboard')->where('dashboard.totals.invoiced', '0.00')->where('dashboard.totals.collected', '0.00')->where('dashboard.totals.collectionRate', null));
+        ->assertInertia(fn (Assert $page) => $page->component('school/finance/dashboard')->missing('dashboard')
+            ->loadDeferredProps(fn (Assert $deferred) => $deferred->where('dashboard.totals.invoiced', '0.00')->where('dashboard.totals.collected', '0.00')->where('dashboard.totals.collectionRate', null)));
 
     feeStructure($this->bright, $this->owner, $this->f['tuition'], $this->f['brightYear'], ['due_days' => 0]);
     billTerm($this->bright, $this->owner, $this->terms[2], ['issue_date' => '2027-01-10']);

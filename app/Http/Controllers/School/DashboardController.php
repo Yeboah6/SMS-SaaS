@@ -14,6 +14,7 @@ use App\Models\Academic\AcademicYear;
 use App\Models\Academic\SchoolClass;
 use App\Models\Attendance\AttendanceSession;
 use App\Models\Attendance\StudentAttendance;
+use App\Models\Onboarding\SchoolOnboarding;
 use App\Services\Academic\CalendarFeed;
 use App\Services\Academic\TeacherScope;
 use App\Services\Communication\AnnouncementInbox;
@@ -51,63 +52,60 @@ class DashboardController extends Controller
             return redirect('/school/onboarding');
         }
 
-        $reminders = [];
-
-        if ($record !== null && $canSetUp) {
-            foreach ([OnboardingStep::Profile, OnboardingStep::Grading, OnboardingStep::Attendance, OnboardingStep::Finance, OnboardingStep::Notifications] as $step) {
-                if ($onboarding->unmet($step) !== null || ($step === OnboardingStep::Profile && ! $record->isCompleted($step))) {
-                    $reminders[] = ['label' => $step->label(), 'href' => match ($step) {
-                        OnboardingStep::Profile => '/school/settings/branding',
-                        OnboardingStep::Grading => '/school/settings/grading',
-                        OnboardingStep::Attendance => '/school/settings/attendance',
-                        OnboardingStep::Finance => '/school/settings/finance',
-                        default => '/school/settings/notifications',
-                    }];
-                }
-            }
-        }
-
+        // The page appears with the year, term and set-up notice. The counts and lists that need most of the queries
+        // (today's attendance, coming dates, the summary, announcements) follow in one request that the browser makes once
+        // the page is shown (Inertia deferred props). That request passes the same route, middleware and permission checks;
+        // each closure runs only in the request that asks for its data.
         return Inertia::render('school/dashboard', [
-            'setup' => $record === null ? null : [
+            'setup' => fn () => $record === null ? null : [
                 'completed' => $record->status === OnboardingStatus::Completed,
-                'reminders' => $reminders,
+                'reminders' => $canSetUp ? $this->reminders($onboarding, $record) : [],
             ],
-            'academic' => $this->academic($request, $feed),
+            'academic' => fn () => $this->academic($request),
+            'financeFocused' => fn () => app(PortalAccess::class)->financeFocused($request->user()),
+            'attendance' => Inertia::defer(fn () => $this->attendance($request)),
+            'upcoming' => Inertia::defer(fn () => $request->user()->hasPermissionTo(Permission::CalendarView->value) ? $feed->upcoming(30, 6) : null),
             // Phase 12: people, classes, staff attendance, fees and recent activity, each behind its own permission.
-            'summary' => $summary->build($request->user()),
-            'announcements' => $inbox->recent($request->user(), 4),
-            'financeFocused' => app(PortalAccess::class)->financeFocused($request->user()),
+            'summary' => Inertia::defer(fn () => $summary->build($request->user())),
+            'announcements' => Inertia::defer(fn () => $inbox->recent($request->user(), 4)),
         ]);
     }
 
     /**
-     * The current academic year and term, today's registers and the coming dates, from the school's own records.
+     * Optional set-up steps that were skipped, with where to configure them.
+     *
+     * @return array<int, array{label: string, href: string}>
+     */
+    private function reminders(SchoolOnboardingService $onboarding, SchoolOnboarding $record): array
+    {
+        $reminders = [];
+
+        foreach ([OnboardingStep::Profile, OnboardingStep::Grading, OnboardingStep::Attendance, OnboardingStep::Finance, OnboardingStep::Notifications] as $step) {
+            if ($onboarding->unmet($step) !== null || ($step === OnboardingStep::Profile && ! $record->isCompleted($step))) {
+                $reminders[] = ['label' => $step->label(), 'href' => match ($step) {
+                    OnboardingStep::Profile => '/school/settings/branding',
+                    OnboardingStep::Grading => '/school/settings/grading',
+                    OnboardingStep::Attendance => '/school/settings/attendance',
+                    OnboardingStep::Finance => '/school/settings/finance',
+                    default => '/school/settings/notifications',
+                }];
+            }
+        }
+
+        return $reminders;
+    }
+
+    /**
+     * The current academic year and term, and what the member may do on the dashboard.
      *
      * @return array<string, mixed>
      */
-    private function academic(Request $request, CalendarFeed $feed): array
+    private function academic(Request $request): array
     {
         $user = $request->user();
         $today = CarbonImmutable::today();
         $year = AcademicYear::query()->where('status', AcademicStatus::Active->value)->first();
         $term = AcademicTerm::query()->where('status', AcademicStatus::Active->value)->first();
-        $attendance = null;
-
-        if ($user->hasPermissionTo(Permission::AttendanceView->value)) {
-            $scope = TeacherScope::for($user);
-            $classIds = $scope->classIds();
-            $classes = SchoolClass::query()->where('status', RecordStatus::Active->value)->when($classIds !== null, fn ($q) => $q->whereIn('id', $classIds ?: [0]))->count();
-            $sessions = $scope->restrictStreams(AttendanceSession::query()->where('session_date', $today->toDateString()));
-            $marks = StudentAttendance::query()->whereIn('attendance_session_id', (clone $sessions)->select('id'))
-                ->groupBy('status')->pluck(DB::raw('COUNT(*)'), 'status');
-            $attendance = [
-                'classes' => $classes,
-                'registers' => (clone $sessions)->distinct()->count('school_class_id'),
-                'marked' => (int) $marks->sum(),
-                'present' => (int) (($marks[AttendanceStatus::Present->value] ?? 0) + ($marks[AttendanceStatus::Late->value] ?? 0)),
-                'absent' => (int) ($marks[AttendanceStatus::Absent->value] ?? 0),
-            ];
-        }
 
         return [
             'year' => $year ? ['name' => $year->name, 'startDate' => $year->start_date->toDateString(), 'endDate' => $year->end_date->toDateString()] : null,
@@ -117,13 +115,41 @@ class DashboardController extends Controller
                 'endDate' => $term->end_date->toDateString(),
                 'daysLeft' => $term->end_date->isBefore($today) ? 0 : (int) $today->diffInDays($term->end_date),
             ] : null,
-            'attendance' => $attendance,
-            'upcoming' => $user->hasPermissionTo(Permission::CalendarView->value) ? $feed->upcoming(30, 6) : null,
             'can' => [
                 'manageYears' => $user->hasPermissionTo(Permission::SchoolSettingsManage->value),
+                'viewAttendance' => $user->hasPermissionTo(Permission::AttendanceView->value),
                 'takeAttendance' => $user->hasPermissionTo(Permission::AttendanceRecord->value),
                 'calendar' => $user->hasPermissionTo(Permission::CalendarView->value),
             ],
+        ];
+    }
+
+    /**
+     * Today's registers from the school's own records: the classes the member reaches, registers taken and marks.
+     *
+     * @return array{classes: int, registers: int, marked: int, present: int, absent: int}|null
+     */
+    private function attendance(Request $request): ?array
+    {
+        $user = $request->user();
+
+        if (! $user->hasPermissionTo(Permission::AttendanceView->value)) {
+            return null;
+        }
+
+        $scope = TeacherScope::for($user);
+        $classIds = $scope->classIds();
+        $classes = SchoolClass::query()->where('status', RecordStatus::Active->value)->when($classIds !== null, fn ($q) => $q->whereIn('id', $classIds ?: [0]))->count();
+        $sessions = $scope->restrictStreams(AttendanceSession::query()->where('session_date', CarbonImmutable::today()->toDateString()));
+        $marks = StudentAttendance::query()->whereIn('attendance_session_id', (clone $sessions)->select('id'))
+            ->groupBy('status')->pluck(DB::raw('COUNT(*)'), 'status');
+
+        return [
+            'classes' => $classes,
+            'registers' => (clone $sessions)->distinct()->count('school_class_id'),
+            'marked' => (int) $marks->sum(),
+            'present' => (int) (($marks[AttendanceStatus::Present->value] ?? 0) + ($marks[AttendanceStatus::Late->value] ?? 0)),
+            'absent' => (int) ($marks[AttendanceStatus::Absent->value] ?? 0),
         ];
     }
 }

@@ -334,14 +334,17 @@ it('shows the current year, term, today\'s registers and coming dates on the das
 
     // An administrator who does not run the onboarding wizard sees the dashboard directly.
     $headteacher = schoolManager($this->bright, SchoolRole::AssistantHeadteacher);
+    // Today's attendance and the coming dates are deferred props, loaded once the page is shown.
     $this->actingAs($headteacher)->get(BRIGHT_SCHOOL)->assertOk()->assertInertia(fn (Assert $page) => $page->component('school/dashboard')
         ->where('academic.year.name', '2026/2027')
         ->where('academic.term.name', 'Term 2')
-        ->where('academic.attendance.registers', 1)
-        ->where('academic.attendance.classes', 2)
-        ->where('academic.attendance.present', 1)
-        ->where('academic.attendance.absent', 1)
-        ->where('academic.upcoming.0.title', 'Sports day'));
+        ->missing('attendance')->missing('upcoming')
+        ->loadDeferredProps(fn (Assert $deferred) => $deferred
+            ->where('attendance.registers', 1)
+            ->where('attendance.classes', 2)
+            ->where('attendance.present', 1)
+            ->where('attendance.absent', 1)
+            ->where('upcoming.0.title', 'Sports day')));
 });
 
 it('lists only the registers of the streams a teacher teaches', function () {
@@ -503,9 +506,9 @@ it('keeps a stream teacher to their own stream\'s report cards, registers and da
     $this->get(BRIGHT_SCHOOL.'/attendance')->assertOk()->assertInertia(fn (Assert $page) => $page->has('sessions.data', 1)->where('sessions.data.0.class', 'Basic 9 A'));
     $this->get(BRIGHT_SCHOOL."/attendance/{$sessionB->public_id}")->assertForbidden();
     $this->get(BRIGHT_SCHOOL)->assertOk()->assertInertia(fn (Assert $page) => $page->component('school/dashboard')
-        ->where('academic.attendance.marked', 1)->where('academic.attendance.present', 1)->where('academic.attendance.absent', 0));
+        ->loadDeferredProps(fn (Assert $deferred) => $deferred->where('attendance.marked', 1)->where('attendance.present', 1)->where('attendance.absent', 0)));
 
     // Someone who reaches every class sees both streams.
     $this->actingAs(schoolManager($this->bright, SchoolRole::AssistantHeadteacher))->get(BRIGHT_SCHOOL)->assertOk()
-        ->assertInertia(fn (Assert $page) => $page->where('academic.attendance.marked', 2)->where('academic.attendance.absent', 1));
+        ->assertInertia(fn (Assert $page) => $page->loadDeferredProps(fn (Assert $deferred) => $deferred->where('attendance.marked', 2)->where('attendance.absent', 1)));
 });

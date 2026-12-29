@@ -116,7 +116,7 @@ Route::middleware('can:subscription.view')->prefix('billing')->name('billing.')-
     Route::get('/invoices/{invoice}/pdf', [BillingController::class, 'invoicePdf'])->name('invoices.pdf');
     Route::get('/receipts/{receipt}/pdf', [BillingController::class, 'receiptPdf'])->name('receipts.pdf');
     Route::get('/payments/{payment}', [BillingController::class, 'show'])->name('payments.show');
-    Route::get('/payments/{payment}/return', [BillingController::class, 'return'])->middleware('throttle:30,1')->name('payments.return');
+    Route::get('/payments/{payment}/return', [BillingController::class, 'return'])->middleware(['no.prefetch', 'throttle:30,1'])->name('payments.return');
     Route::post('/payments/{payment}/refresh', [BillingController::class, 'refresh'])->middleware('throttle:30,1')->name('payments.refresh');
 });
 Route::post('/billing/invoices/{invoice}/pay', [BillingController::class, 'pay'])
@@ -131,7 +131,7 @@ Route::middleware('can:school.settings.manage')->group(function () use ($steps) 
         Route::get('/', [OnboardingController::class, 'index'])->name('index');
         Route::post('/plan', [OnboardingController::class, 'plan'])->middleware('throttle:30,1')->name('plan');
         Route::post('/complete', [OnboardingController::class, 'complete'])->name('complete');
-        Route::get('/{step}', [OnboardingController::class, 'show'])->whereIn('step', $steps)->name('show');
+        Route::get('/{step}', [OnboardingController::class, 'show'])->whereIn('step', $steps)->middleware('no.prefetch')->name('show');
         Route::put('/{step}', [OnboardingController::class, 'update'])->whereIn('step', $steps)->middleware('throttle:30,1')->name('update');
         Route::post('/{step}/skip', [OnboardingController::class, 'skip'])->whereIn('step', $steps)->name('skip');
     });
@@ -173,7 +173,7 @@ Route::prefix('students')->name('students.')->group(function () {
     Route::get('/', [StudentController::class, 'index'])->middleware('can:students.view')->name('index');
     Route::get('/create', [StudentController::class, 'create'])->middleware('can:students.create')->name('create');
     Route::post('/', [StudentController::class, 'store'])->middleware(['can:students.create', 'throttle:60,1'])->name('store');
-    Route::get('/export', [StudentController::class, 'export'])->middleware(['can:students.export', 'throttle:10,1'])->name('export');
+    Route::get('/export', [StudentController::class, 'export'])->middleware(['can:students.export', 'no.prefetch', 'throttle:10,1'])->name('export');
 
     Route::middleware('can:students.import')->prefix('imports')->name('imports.')->group(function () {
         Route::get('/', [StudentImportController::class, 'index'])->name('index');
@@ -479,7 +479,7 @@ Route::prefix('finance')->name('finance.')->group(function () {
         Route::middleware('can:finance.payments.view')->group(function () {
             Route::get('/', [FeeCheckoutController::class, 'index'])->name('index');
             Route::get('/{checkout}', [FeeCheckoutController::class, 'show'])->name('show');
-            Route::get('/{checkout}/return', [FeeCheckoutController::class, 'return'])->middleware('throttle:30,1')->name('return');
+            Route::get('/{checkout}/return', [FeeCheckoutController::class, 'return'])->middleware(['no.prefetch', 'throttle:30,1'])->name('return');
             Route::post('/{checkout}/refresh', [FeeCheckoutController::class, 'refresh'])->middleware('throttle:30,1')->name('refresh');
         });
     });
@@ -557,7 +557,7 @@ Route::prefix('finance')->name('finance.')->group(function () {
     Route::middleware('can:finance.reports.view')->group(function () {
         Route::get('/reports', [FinanceReportController::class, 'index'])->name('reports.index');
         Route::get('/reports/{report}', [FinanceReportController::class, 'show'])->name('reports.show');
-        Route::get('/reports/{report}/export', [FinanceReportController::class, 'export'])->middleware(['can:reports.export', 'throttle:20,1'])->name('reports.export');
+        Route::get('/reports/{report}/export', [FinanceReportController::class, 'export'])->middleware(['can:reports.export', 'no.prefetch', 'throttle:20,1'])->name('reports.export');
     });
 
     Route::middleware('can:finance.manage')->prefix('settings')->name('settings.')->group(function () {
@@ -639,7 +639,7 @@ Route::prefix('inventory')->name('inventory.')->group(function () {
     Route::middleware('can:inventory.reports.view')->group(function () {
         Route::get('/reports', [InventoryReportController::class, 'index'])->name('reports.index');
         Route::get('/reports/{report}', [InventoryReportController::class, 'show'])->name('reports.show');
-        Route::get('/reports/{report}/export', [InventoryReportController::class, 'export'])->middleware(['can:reports.export', 'throttle:20,1'])->name('reports.export');
+        Route::get('/reports/{report}/export', [InventoryReportController::class, 'export'])->middleware(['can:reports.export', 'no.prefetch', 'throttle:20,1'])->name('reports.export');
     });
 });
 
@@ -649,7 +649,7 @@ Route::prefix('inventory')->name('inventory.')->group(function () {
 | message templates and the delivery log each need their own permission.
 */
 Route::get('/announcements', [InboxController::class, 'index'])->name('inbox.index');
-Route::get('/announcements/{announcement}', [InboxController::class, 'show'])->name('inbox.show');
+Route::get('/announcements/{announcement}', [InboxController::class, 'show'])->middleware('no.prefetch')->name('inbox.show');
 
 Route::prefix('notifications')->name('notifications.')->group(function () {
     Route::get('/', [NotificationController::class, 'index'])->name('index');
@@ -718,9 +718,9 @@ Route::get('/storage', StorageController::class)->middleware('can:storage.view')
 Route::middleware('can:reports.view')->prefix('reports')->name('reports.')->group(function () {
     Route::get('/', [ReportController::class, 'index'])->name('index');
     Route::get('/{report}', [ReportController::class, 'show'])->name('show');
-    Route::get('/{report}/export', [ReportController::class, 'export'])->middleware(['can:reports.export', 'throttle:20,1'])->name('export');
+    Route::get('/{report}/export', [ReportController::class, 'export'])->middleware(['can:reports.export', 'no.prefetch', 'throttle:20,1'])->name('export');
 });
 Route::middleware('can:audit.view')->prefix('audit')->name('audit.')->group(function () {
     Route::get('/', [AuditController::class, 'index'])->name('index');
-    Route::get('/export', [AuditController::class, 'export'])->middleware(['can:audit.export', 'throttle:10,1'])->name('export');
+    Route::get('/export', [AuditController::class, 'export'])->middleware(['can:audit.export', 'no.prefetch', 'throttle:10,1'])->name('export');
 });

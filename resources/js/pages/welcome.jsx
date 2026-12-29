@@ -37,8 +37,9 @@ export default function Welcome() {
                         {school ? school.name : 'One platform to run every part of your school.'}
                     </h1>
                     <p className="mt-5 max-w-xl text-sm leading-7 text-muted-foreground">
-                        A modern school management system from KEKStudios. The platform foundation is in place; school management features
-                        arrive in the phases that follow.
+                        A modern school management system from KEKStudios. Students and admissions, staff, attendance, timetables,
+                        examinations and report cards, fees and payments, messages to families, and portals for parents and students, in one
+                        place.
                     </p>
                     <div className="mt-8 flex flex-wrap gap-3">
                         <Button asChild size="lg">

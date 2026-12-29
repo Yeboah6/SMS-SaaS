@@ -191,3 +191,37 @@ it('keeps staff who still teach, and retires the identity when a record is delet
     $this->post(BRIGHT_SCHOOL."/teachers/{$royalTeacher->public_id}/employment", ['employment_status' => 'resigned', 'reason' => 'Left'])->assertNotFound();
     $this->post(BRIGHT_SCHOOL."/teachers/{$royalTeacher->public_id}/identity", ['reason' => 'Name corrected'])->assertNotFound();
 });
+
+it('accepts the staff form as the browser sends it, with the staff number blank, typed or changed', function () {
+    $this->actingAs($this->manager);
+    // The form always sends staff_number, empty when left blank (the controller turns '' into null).
+    $form = ['staff_number' => '', 'first_name' => 'Efua', 'middle_name' => '', 'last_name' => 'Owusu', 'employment_type' => 'full_time', 'phone' => '', 'email' => ''];
+
+    // Blank: the next number is generated.
+    $this->post(BRIGHT_SCHOOL.'/teachers', $form)->assertSessionHasNoErrors()->assertRedirect();
+    $efua = inSchool($this->bright, fn () => StaffMember::query()->where('first_name', 'Efua')->sole());
+    expect($efua->staff_number)->toBe('STF0001');
+
+    // Typed: checked, then kept in capitals.
+    $this->post(BRIGHT_SCHOOL.'/staff', ['staff_number' => 'gh/2024-17', 'first_name' => 'Kwesi'] + $form)->assertSessionHasNoErrors()->assertRedirect();
+    expect(inSchool($this->bright, fn () => StaffMember::query()->where('first_name', 'Kwesi')->sole()->staff_number))->toBe('GH/2024-17');
+
+    // A bad format or a number already used in the school is refused, and nothing is created.
+    $this->post(BRIGHT_SCHOOL.'/staff', ['staff_number' => 'no spaces', 'first_name' => 'Abena'] + $form)->assertSessionHasErrors('staff_number');
+    $this->post(BRIGHT_SCHOOL.'/staff', ['staff_number' => 'GH/2024-17', 'first_name' => 'Abena'] + $form)
+        ->assertSessionHasErrors(['staff_number' => 'This staff ID is already used in your school.']);
+    expect(inSchool($this->bright, fn () => StaffMember::query()->where('first_name', 'Abena')->exists()))->toBeFalse();
+
+    // Editing: the unchanged number goes through; a changed one is checked before it is saved.
+    $edit = fn (array $changes) => $this->put(BRIGHT_SCHOOL."/teachers/{$efua->public_id}", $changes + ['staff_number' => $efua->staff_number] + $form);
+    $saved = fn () => inSchool($this->bright, fn () => $efua->fresh()->only(['staff_number', 'last_name']));
+    $edit(['last_name' => 'Owusu-Ansah'])->assertSessionHasNoErrors()->assertRedirect();
+    expect($saved())->toBe(['staff_number' => 'STF0001', 'last_name' => 'Owusu-Ansah']);
+
+    // A refused number leaves the whole record as it was.
+    $edit(['staff_number' => 'GH/2024-17', 'last_name' => 'Changed'])->assertSessionHasErrors(['staff_number' => 'This staff ID is already used in your school.']);
+    expect($saved())->toBe(['staff_number' => 'STF0001', 'last_name' => 'Owusu-Ansah']);
+
+    $edit(['staff_number' => 'stf0099', 'last_name' => 'Owusu-Ansah'])->assertSessionHasNoErrors()->assertRedirect();
+    expect($saved())->toBe(['staff_number' => 'STF0099', 'last_name' => 'Owusu-Ansah']);
+});
